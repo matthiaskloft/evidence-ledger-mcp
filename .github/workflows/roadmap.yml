@@ -1,0 +1,34 @@
+name: Roadmap
+
+# The roadmap goes stale when an issue changes, not when code is pushed, so this runs on issue
+# events and daily as well as on pull requests that touch it. It only reports; --fix is run by hand.
+on:
+  issues:
+    types: [opened, closed, reopened, labeled, unlabeled, transferred, deleted]
+  pull_request:
+    paths: [ROADMAP.md, docs/roadmap-archive.md, tools/check_roadmap.py]
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: roadmap
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check the roadmap against the issues
+        run: python3 tools/check_roadmap.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

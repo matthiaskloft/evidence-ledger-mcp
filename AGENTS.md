@@ -14,6 +14,10 @@ This repository owns the MCP server. The canonical evidence ledger schema is mai
 
 - Resolve every review conversation on a pull request once it is addressed (fixed, or answered with why not); auto-merge waits until all conversations are resolved.
 
+## Roadmap
+
+`ROADMAP.md` lists open issues in tracks: each `track:<name>` label has a section, and every open issue with a track label is listed in it, in priority order, with a one-line reason. Do not copy issue status into it. `tools/check_roadmap.py` checks it against the issues (the `Roadmap` workflow runs it); `--fix` moves closed issues to `docs/roadmap-archive.md` and adds missing ones. Ordering and new tracks are the maintainer's call.
+
 ## MCP server code
 
 - Python ≥ 3.11, managed with uv; source in `src/evidence_ledger_mcp/`, tests in `tests/`.

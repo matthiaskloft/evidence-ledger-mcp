@@ -16,7 +16,7 @@ This repository owns the MCP server. The canonical evidence ledger schema is mai
 
 ## Roadmap
 
-`ROADMAP.md` lists open issues in tracks: each `track:<name>` label has a section, and every open issue with a track label is listed in it, in priority order, with a one-line reason. Do not copy issue status into it. `tools/check_roadmap.py` checks it against the issues (the `Roadmap` workflow runs it); `--fix` moves closed issues to `docs/roadmap-archive.md` and adds missing ones. Ordering and new tracks are the maintainer's call.
+`ROADMAP.md` lists open issues in tracks: each `track:<name>` label has a section, and every open issue with a track label is listed in it, in priority order, with a one-line reason. Do not copy issue status into it. The `Roadmap` workflow checks it against the issues with the roadmap action from `matthiaskloft/factory-tools`; running that check with `--fix` from a factory-tools checkout (`--root <this repo> --repo matthiaskloft/evidence-ledger-mcp`) moves closed issues to `docs/roadmap-archive.md` and adds missing ones. Ordering and new tracks are the maintainer's call.
 
 ## MCP server code
 

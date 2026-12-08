@@ -6,7 +6,7 @@ on:
   issues:
     types: [opened, closed, reopened, labeled, unlabeled, transferred, deleted]
   pull_request:
-    paths: [ROADMAP.md, docs/roadmap-archive.md, tools/check_roadmap.py]
+    paths: [ROADMAP.md, docs/roadmap-archive.md, .github/workflows/roadmap.yml]
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
@@ -24,11 +24,5 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Check the roadmap against the issues
-        run: python3 tools/check_roadmap.py
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The check lives in factory-tools so every repository runs the same copy; bump the SHA to update.
+      - uses: matthiaskloft/factory-tools/actions/roadmap@47c412b18e9f55148d260ef6032857d72fdf8dfb

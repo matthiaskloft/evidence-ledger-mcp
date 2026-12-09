@@ -39,7 +39,7 @@ A ledger is a header (`schema_version`, `work` and optional notes) followed by r
 | `retrieved_via`, `provenance` | yes | How the passage was found, and who assessed it (person or agent and model), when, and against which revision of the work. |
 | `withdrawn` | | The reason a citation was withdrawn; records are never deleted. |
 
-A minimal record, as passed to `add_record` (the server adds the IDs, hash and date):
+A minimal record, as passed to `add_record` (the server adds the IDs, hash and date; the `add_record` tool description lists the required fields):
 
 ```json
 {
@@ -94,13 +94,13 @@ Pass absolute ledger paths to tools; relative paths resolve against the server's
 | `schema_info` | Reports the server version and the supported schema version. |
 | `create_ledger` | Creates a JSON Lines ledger with a header; `work` needs `title` and `type`. |
 | `import_ledger` | Converts a ledger of any older schema version, or a pre-schema hand-built list (YAML, JSON or JSON Lines), to a new JSON Lines ledger at the current version, keeping ids, provenance dates and quote hashes, and reports all that fails validation and the `contrasts` records to review under schema v0.5.2. |
-| `add_record` | Validates and appends a record, refusing one whose `claim` or `importance` differs from another record of the same claim; takes the record and a separate `provenance` object and returns the stored record. With `related`, IDs are numbered past those of the other ledgers and the claim must agree with its records there. |
+| `add_record` | Validates and appends a record, refusing one whose `claim` or `importance` differs from another record of the same claim; takes the record and a separate `provenance` object and returns the stored record; its tool description lists the required fields. With `related`, IDs are numbered past those of the other ledgers and the claim must agree with its records there. |
 | `update_record` | Changes fields of a record (`changes` is merged in, a null value removes a field) and recomputes the quote hash. `provenance` records the original assessment and is not changed by edits. A change to `claim` or `importance` is copied to every record of the claim, with `related` also in the other ledgers. Runs the checks of `add_record` on every affected ledger; nothing is written when one fails. |
 | `update_records` | The batch form of `update_record` (also with `related`): `updates` is a list of `{"id", "changes"}` applied in order (later items see earlier ones). Every affected record is checked, all refusals are listed together with the item index and record id, and the changed ledgers are rewritten together: all files or none (on a write error the files already replaced are restored from their original content). |
 | `move_record` | Moves a record, withdrawn ones too, to another ledger of the project, keeping its ID, claim ID and provenance. Refused when the ID already exists in the target or the record fails the checks of the target or the `related` ledgers. |
 | `get_record` | Returns one record by its ID. |
 | `find_records` | Finds records by `claim_id`, source `key` or claim `text`, or contestable records with `missing_evidence`. Filters combine; withdrawn records are left out unless `include_withdrawn` is set. |
-| `validate_record` | Checks one record against the schema without writing it. |
+| `validate_record` | Checks one record against the schema without writing it. A "one of these fields" rule is reported by name, for example `anchor: needs one of marker, exact`. |
 | `validate_ledger` | Checks a whole ledger and lists the problems found, including records of one claim that disagree on claim text or importance and, with `related`, IDs also used in another ledger and claims whose records disagree across the ledgers. |
 | `withdraw_record` | Marks a record withdrawn, with a reason, instead of deleting it. |
 | `export_ledger` | Writes the ledger as JSON or JSON Lines at a chosen level to a new file. |

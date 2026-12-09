@@ -66,6 +66,11 @@ def test_create_ledger_header_and_refusal(tmp_path: Path) -> None:
     assert not (tmp_path / "bad.jsonl").exists()
 
 
+def test_ac_5_add_record_names_anchor_alternatives(path: str) -> None:
+    with pytest.raises(ValueError, match="anchor: needs one of marker, exact"):
+        add(path, anchor={})
+
+
 def test_add_record_assigns_ids(path: str) -> None:
     first = add(path)
     second = add(path, key="other")

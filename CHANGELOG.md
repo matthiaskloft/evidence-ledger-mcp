@@ -4,6 +4,10 @@ Changes to the MCP server package `evidence-ledger-mcp`. Schema changes are rele
 
 ## [Unreleased]
 
+### Changed
+
+- Schema errors for a "one of these fields" rule name the alternatives, for example `anchor: needs one of marker, exact` and `<record>: needs one of doi, isbn, url, no_identifier_reason`, instead of echoing the instance. The `add_record` description lists the fields the caller must supply.
+
 ## [0.6.1] - 2026-11-24
 
 ### Fixed

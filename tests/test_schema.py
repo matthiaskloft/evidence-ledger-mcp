@@ -41,6 +41,51 @@ def test_missing_field_is_reported() -> None:
     assert any("claim" in error for error in record_errors(record))
 
 
+def test_ac_1_empty_anchor_names_alternatives() -> None:
+    assert record_errors({**RECORD, "anchor": {}}) == ["anchor: needs one of marker, exact"]
+
+
+def test_ac_2_empty_locator_names_alternatives() -> None:
+    record = {
+        **RECORD,
+        "contestable": True,
+        "quote": "Secret quote text",
+        "justification": "Because.",
+        "locator": {},
+    }
+    del record["contestable_reason"]
+    assert "locator: needs one of page, section, figure, table" in record_errors(record)
+
+
+def test_ac_3_ac_4_missing_identifier_is_named_without_echoing_record() -> None:
+    record = {k: v for k, v in RECORD.items() if k != "no_identifier_reason"}
+    record["quote"] = "Secret quote text"
+    errors = record_errors(record)
+    assert errors == ["<record>: needs one of doi, isbn, url, no_identifier_reason"]
+    assert not any("A claim." in e or "Secret quote text" in e for e in errors)
+    assert record_errors({**record, "no_identifier_reason": "Invented"}) == []
+    assert record_errors({**record, "doi": "10.1000/x"}) == []
+
+
+def test_ac_7_other_errors_keep_wording_and_non_objects_do_not_crash() -> None:
+    record = {k: v for k, v in RECORD.items() if k != "claim"}
+    assert "<record>: 'claim' is a required property" in record_errors(record)
+    errors = record_errors({**RECORD, "anchor": "x"})
+    assert any("is not of type 'object'" in e for e in errors)
+
+
+def test_ac_6_add_record_description_lists_required_fields() -> None:
+    import asyncio
+
+    from evidence_ledger_mcp.server import mcp
+
+    tool = next(t for t in asyncio.run(mcp.list_tools()) if t.name == "add_record")
+    description = tool.description or ""
+    required = set(load_schema()["required"]) - {"id", "claim_id", "provenance"}
+    for name in [*required, "no_identifier_reason", "by_type", "by", "quote_hash"]:
+        assert f"`{name}`" in description, name
+
+
 def test_tools_wrap_the_schema_module() -> None:
     from importlib.metadata import version
 

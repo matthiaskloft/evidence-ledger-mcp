@@ -1,0 +1,141 @@
+{
+  "$schema": "https://raw.githubusercontent.com/matthiaskloft/factory-tools/main/schemas/task/0.1.0.json",
+  "schema_version": "0.1.0",
+  "kind": "task",
+  "repo": "matthiaskloft/evidence-ledger-mcp",
+  "issue": 71,
+  "title": "Name the alternatives in one-of schema errors and list required add_record fields",
+  "problem": "`validate_record` and `add_record` (both use `record_errors` in `src/evidence_ledger_mcp/schema.py`) report schema rules of the form \"one of these fields\" with jsonschema's generic `anyOf` message. That message names none of the alternatives. `anchor: {}` gives `anchor: {} is not valid under any of the given schemas`, and so does `locator: {}`. A reference record without `doi`, `isbn`, `url` or `no_identifier_reason` gives `<record>: {...the whole record, quote included...} is not valid under any of the given schemas`, which says nothing about what is missing and repeats the whole record, quote included, in the error. Also, the `add_record` tool description does not list the fields the caller must supply, and `schema_info` returns only version strings. A first call therefore ends in a long list of missing properties.",
+  "non_goals": [
+    "Changing the vendored schema in `schema/` (it is owned upstream).",
+    "Rewriting `oneOf` errors (such as artifact `path`/`url`), `anyOf` rules whose branches are not plain `required` lists, or any other jsonschema message.",
+    "Changing what `schema_info` returns.",
+    "Changing which records are valid; only the wording of the messages changes."
+  ],
+  "assumptions": [
+    "The issue offered two options for the field list: the `add_record` description or `schema_info`. This spec uses the `add_record` tool description, so `schema_info` keeps its return shape and the bug-report template that quotes it stays correct.",
+    "The rewrite covers only `anyOf` errors where every branch is an object whose sole key is `required`. It names the fields of all branches in schema order: `<path>: needs one of a, b, c`. Any other `anyOf` error keeps its current message.",
+    "The path prefix stays as it is now (`anchor`, `locator`, and `<record>` for the record root), so the record-level message reads `<record>: needs one of doi, isbn, url, no_identifier_reason`. The issue's example used `record:`, but `<record>` matches every other root-level message.",
+    "The rewrite goes in `record_errors`, so `validate_record`, `add_record`, `update_record(s)`, `move_record` and `validate_ledger` all get it. `header_errors` and `link_map_errors` use the same helper so that all schema messages are formatted in one place. Their schemas currently have no such `anyOf` rule, so their output does not change.",
+    "The description lists what the caller supplies in `record`: `claim`, `claim_type`, `contestable`, `anchor` (with `marker` or `exact`), `key`, `relation`, `retrieved_via`. A reference also needs one of `doi`, `isbn`, `url` or `no_identifier_reason`. `contestable: true` needs `quote` and `justification` (and a `locator` for a reference), and `contestable: false` needs `contestable_reason`. The `provenance` argument needs `by_type` and `by`. It leaves out `id`, `claim_id`, `quote_hash` and the provenance `date`, which the server fills in.",
+    "No maintainer comment followed the earlier spec comment, so this spec repeats it unchanged."
+  ],
+  "clarifications": [
+    {
+      "question": "What should a one-of (`anyOf`) error say?",
+      "answer": "Name the alternatives, for example `anchor: needs one of marker, exact` and a record-level `needs one of doi, isbn, url, no_identifier_reason`, and do not echo the whole record."
+    },
+    {
+      "question": "Which fields should the caller-facing field list leave out?",
+      "answer": "The fields the server fills in: `id`, `claim_id`, `quote_hash` and the provenance date."
+    }
+  ],
+  "interface": [
+    {
+      "kind": "mcp_tool",
+      "name": "validate_record",
+      "signature": "validate_record(record: dict) -> list[str]; unchanged signature. A violated anyOf of plain `required` branches is now reported as '<path>: needs one of f1, f2, ...' (path '<record>' at the root) instead of '<path>: <instance> is not valid under any of the given schemas'.",
+      "change": "changed"
+    },
+    {
+      "kind": "mcp_tool",
+      "name": "add_record",
+      "signature": "add_record(path: str, record: dict, provenance: dict, related: list[str] | None = None); unchanged signature. Its description now lists the fields the caller must supply (see assumptions), and its validation errors use the new one-of message.",
+      "change": "changed"
+    }
+  ],
+  "change_level": {
+    "rung": 3,
+    "justification": "The message rewrite needs a small private formatting helper in `schema.py`, shared by the three error functions. Changing a function body alone (rung 1) would duplicate the logic three times. No public function, module or dependency is added."
+  },
+  "acceptance_criteria": [
+    {
+      "id": "AC-1",
+      "statement": "`record_errors` on the valid test record with `anchor` set to `{}` returns exactly one error, `anchor: needs one of marker, exact`.",
+      "verified_by": "test"
+    },
+    {
+      "id": "AC-2",
+      "statement": "`record_errors` on a contestable reference record whose `locator` is `{}` returns an error `locator: needs one of page, section, figure, table`.",
+      "verified_by": "test"
+    },
+    {
+      "id": "AC-3",
+      "statement": "`record_errors` on the valid test record without `no_identifier_reason` (and without `doi`, `isbn` or `url`) returns exactly `<record>: needs one of doi, isbn, url, no_identifier_reason`. No error contains the record's `claim` text or the value of a `quote` field set on the record.",
+      "verified_by": "test"
+    },
+    {
+      "id": "AC-4",
+      "statement": "Adding `no_identifier_reason` (or `doi`) back to the record from AC-3 makes `record_errors` return an empty list.",
+      "verified_by": "test"
+    },
+    {
+      "id": "AC-5",
+      "statement": "`add_record` on a ledger, given a record with `anchor: {}`, raises an error whose message contains `anchor: needs one of marker, exact`.",
+      "verified_by": "test"
+    },
+    {
+      "id": "AC-6",
+      "statement": "The `add_record` tool description names each top-level `required` field of the schema except `id`, `claim_id` and `provenance`, names `no_identifier_reason` and the provenance fields `by_type` and `by`, and says that `id`, `claim_id`, `quote_hash` and the provenance date are filled in by the server. A test checks the field names against the schema's `required` list.",
+      "verified_by": "test"
+    },
+    {
+      "id": "AC-7",
+      "statement": "Other errors keep their current wording: a missing `claim` still reports `'claim' is a required property`, and `header_errors`/`link_map_errors` output is unchanged for existing tests.",
+      "verified_by": "test"
+    },
+    {
+      "id": "AC-8",
+      "statement": "ruff check, ruff format --check, mypy (strict) and pytest pass.",
+      "verified_by": "command",
+      "command": "uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest"
+    }
+  ],
+  "edge_cases": [
+    "An `anyOf` nested inside `if/then/allOf` (the identifier rule) is reported at the record root with an empty path, so the prefix is `<record>`.",
+    "An `anyOf` whose branches carry more than `required`, such as the `evidence_type` branches with `properties`, keeps the generic message.",
+    "A non-object instance (for example `anchor: \"x\"`) produces a type error. The `anyOf` rule may also fire on it, because `required` ignores non-objects. The new message must not crash on it, and the type error must still be reported.",
+    "Error order stays sorted by path, as now."
+  ],
+  "affected_files": [
+    {
+      "path": "src/evidence_ledger_mcp/schema.py",
+      "change": "modified"
+    },
+    {
+      "path": "src/evidence_ledger_mcp/server.py",
+      "change": "modified"
+    },
+    {
+      "path": "tests/test_schema.py",
+      "change": "modified"
+    },
+    {
+      "path": "tests/test_ledger.py",
+      "change": "modified"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "change": "modified"
+    },
+    {
+      "path": "README.md",
+      "change": "modified"
+    },
+    {
+      "path": "docs/tools.md",
+      "change": "modified"
+    }
+  ],
+  "dependencies": [],
+  "risk": {
+    "level": "low",
+    "reason": "Only error wording and a tool description change. Validity, stored data and file formats are untouched, and a wrong message would show up in tests and be easy to revert."
+  },
+  "size": "S",
+  "docs_to_update": [
+    "CHANGELOG.md",
+    "README.md",
+    "docs/tools.md"
+  ]
+}

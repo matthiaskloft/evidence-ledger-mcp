@@ -111,7 +111,12 @@ def add_record(
     related: list[str] | None = None,
 ) -> Record:
     """Append a record. The server assigns `id`, `claim_id` (unless given), `quote_hash` and the
-    provenance date, validates the result and returns the stored record. Mark the phrase
+    provenance date, validates the result and returns the stored record. `record` needs `claim`,
+    `claim_type`, `contestable`, `anchor` (with `marker` or `exact`), `key`, `relation` and
+    `retrieved_via`; a reference also needs one of `doi`, `isbn`, `url` or `no_identifier_reason`.
+    `contestable: true` needs `quote` and `justification` (and a `locator` for a reference);
+    `contestable: false` needs `contestable_reason`. `provenance` needs `by_type` and `by`.
+    Never supply `quote_hash` or the provenance date: the server fills them in. Mark the phrase
     carrying the claim (a number, term or short statement) with optional `quote_focus`. `relation`
     is `contrasts` only for a passage that conflicts with the claim; one that only qualifies it
     is `partially_supports`, with a `justification` naming the qualification. Source

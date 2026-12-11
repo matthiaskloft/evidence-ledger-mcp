@@ -38,12 +38,12 @@ body:
     id: decisions
     attributes:
       label: Decisions already made
-      description: Choices settled during planning, each with its reason. The spec follows them or raises a question.
+      description: Choices settled during planning, each with its reason. The spec follows them; an answer it relies on has to be written here, because the spec marks anything the issue does not state as an open decision for you to settle.
   - type: textarea
     id: questions
     attributes:
       label: Open questions
-      description: What is still undecided. The spec agent asks about these first.
+      description: 'What is still undecided. The spec lists these as open decisions with a recommendation each; applying the approval label accepts the recommendations, or you answer them in a comment (`D-1: b`).'
   - type: textarea
     id: context
     attributes:

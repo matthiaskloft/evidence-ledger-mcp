@@ -46,6 +46,7 @@ async def summarize(tmp: Path) -> None:
         out = str(tmp / "summary.html")
         result = await call(session, "summarize_ledger", path=path, out=out, level="masked")
         assert (result["level"], result["records"], result["claims"]) == ("masked", 2, 2)
+        assert result["format"] == "html"
 
         again = {"path": path, "out": out}
         assert (await session.call_tool("summarize_ledger", again)).isError
@@ -62,3 +63,34 @@ async def summarize(tmp: Path) -> None:
 
 def test_summary_over_stdio(tmp_path: Path) -> None:
     anyio.run(summarize, tmp_path)
+
+
+async def summarize_markdown(tmp: Path) -> None:
+    params = StdioServerParameters(command=sys.executable, args=["-m", "evidence_ledger_mcp"])
+    async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+        await session.initialize()
+        tool = next(t for t in (await session.list_tools()).tools if t.name == "summarize_ledger")
+        format_schema = tool.inputSchema["properties"]["format"]
+        assert set(format_schema["enum"]) == {"html", "markdown"}
+        assert "Markdown" in (tool.description or "")
+
+        path = str(tmp / "ledger.jsonl")
+        await call(session, "create_ledger", path=path, work=WORK)
+        await call(session, "add_record", path=path, record=RECORD, provenance=PROVENANCE)
+        out = tmp / "summary.md"
+        result = await call(session, "summarize_ledger", path=path, out=str(out), format="markdown")
+        assert result["format"] == "markdown" and result["records"] == 1
+        assert out.read_text("utf-8").startswith("# Example work: evidence ledger summary\n")
+
+        bad = tmp / "summary.pdf"
+        refused = await session.call_tool(
+            "summarize_ledger", {"path": path, "out": str(bad), "format": "pdf"}
+        )
+        assert refused.isError
+        message = refused.content[0].text  # type: ignore[union-attr]  # text content block
+        assert "format" in message and "html" in message and "markdown" in message
+        assert not bad.exists()
+
+
+def test_ac_17_ac_22_markdown_over_stdio(tmp_path: Path) -> None:
+    anyio.run(summarize_markdown, tmp_path)

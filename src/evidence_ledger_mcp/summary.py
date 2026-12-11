@@ -1,17 +1,19 @@
-"""Summarize a ledger as one self-contained HTML page, grouped by claim; prints to PDF."""
+"""Summarize a ledger as one self-contained HTML page or a Markdown file, grouped by claim."""
 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from html import escape
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from evidence_ledger_mcp import export, ledger
 from evidence_ledger_mcp.ledger import Record
 
+FORMATS = ("html", "markdown")
 DATA_ID = "evidence-ledger-data"
 RELINK_FIELDS = (
     "id",
@@ -387,10 +389,234 @@ def render(header: dict[str, Any], records: list[Record], level: str) -> str:
     )
 
 
+_MD_SPECIAL = re.compile(r"[\\`*_\[\]<>#|~&]")
+_BARE_URL = re.compile(r"https?://[^\s<>]*[^\s<>.,;:!?'\")\]*_~]")
+
+
+def _md_esc(text: str, autolink: bool = True) -> str:
+    """Escape text so a GFM renderer shows it literally; a bare http(s) URL becomes an autolink
+    (backslash escapes would otherwise split it) when `autolink` is set."""
+
+    def plain(part: str) -> str:
+        return _MD_SPECIAL.sub(r"\\\g<0>", part)
+
+    if not autolink:
+        return plain(text)
+    out, pos = [], 0
+    for match in _BARE_URL.finditer(text):
+        out.append(plain(text[pos : match.start()]) + f"<{match.group()}>")
+        pos = match.end()
+    return "".join(out) + plain(text[pos:])
+
+
+def _md_line(line: str) -> str:
+    """Strip a line and escape a start that would open a list, heading or rule."""
+    line = re.sub(r"^(?=[-+=])", r"\\", line.strip())
+    return re.sub(r"^(\d+)([.)])", r"\1\\\2", line)
+
+
+def _md_inline(value: object) -> str:
+    """One line of escaped text, for headings and list items."""
+    return _md_esc(" ".join(str(value).split()))
+
+
+def _md_text(value: object) -> str:
+    """Escaped text that keeps its lines, each safe at the start of a paragraph."""
+    return "\n".join(_md_line(_md_esc(line)) for line in str(value).splitlines())
+
+
+def _md_prose(label: str, value: object) -> str:
+    return f"**{label}:** {_md_text(value)}" if value else ""
+
+
+def _md_marked(before: str, marked: str, after: str) -> str:
+    """Escaped text with `marked` in bold; whitespace at its edges stays outside the bold,
+    where a renderer would not accept it."""
+    core = marked.strip()
+    if not core:
+        return _md_esc(before + marked + after)
+    lead = marked[: len(marked) - len(marked.lstrip())]
+    trail = marked[len(marked.rstrip()) :]
+    return _md_esc(before + lead) + f"**{_md_esc(core)}**" + _md_esc(trail + after)
+
+
+def _md_dest(href: str) -> str:
+    return re.sub(r"[\s<>()\\]", lambda m: quote(m.group()), href)
+
+
+def _md_link(href: str, label: str) -> str:
+    text = _md_esc(" ".join(label.split()), autolink=False)
+    try:
+        scheme = urlsplit(href).scheme.lower()
+    except ValueError:
+        return text
+    return f"[{text}]({_md_dest(href)})" if scheme in {"http", "https"} else text
+
+
+def _md_identifiers(record: Record) -> str:
+    parts = []
+    if "doi" in record:
+        parts.append("doi " + _md_link(f"https://doi.org/{record['doi']}", str(record["doi"])))
+    if "url" in record:
+        parts.append(_md_link(str(record["url"]), str(record["url"])))
+    if "isbn" in record:
+        parts.append("isbn " + _md_inline(record["isbn"]))
+    return "; ".join(parts)
+
+
+def _md_locator(record: Record) -> str:
+    loc = record.get("locator")
+    if not isinstance(loc, dict):
+        return ""
+    return ", ".join(f"{f} {_md_inline(loc[f])}" for f in LOCATOR_FIELDS if f in loc)
+
+
+def _md_provenance(record: Record) -> str:
+    prov = record.get("provenance")
+    if not isinstance(prov, dict):
+        return ""
+    fields = ("by_type", "by", "model", "date", "manuscript_rev")
+    return ", ".join(_md_inline(prov[f]) for f in fields if f in prov)
+
+
+def _md_list(rows: list[tuple[str, str]]) -> str:
+    return "\n".join(f"- **{k}:** {v}" for k, v in rows if v)
+
+
+def _md_anchor(anchor: object) -> str:
+    if not isinstance(anchor, dict):
+        return ""
+    marker = _md_prose("Marker", anchor.get("marker"))
+    if "exact" not in anchor:
+        return marker
+    text = _md_marked(
+        str(anchor.get("prefix", "")), str(anchor["exact"]), str(anchor.get("suffix", ""))
+    )
+    lines = "\n".join(_md_line(line) for line in text.splitlines())
+    return "\n\n".join(b for b in (marker, f"**In the work:** {lines}") if b)
+
+
+def _md_quote(record: Record) -> str:
+    text = record.get("quote")
+    if not isinstance(text, str):
+        return ""
+    text = "\n".join(text.splitlines())
+    focus = record.get("quote_focus")
+    if isinstance(focus, str) and focus and text.count(focus) == 1:
+        before, after = text.split(focus)
+        body = _md_marked(before, focus, after)
+    else:
+        body = _md_esc(text)
+    return "\n".join(f"> {_md_line(line)}" if line.strip() else ">" for line in body.split("\n"))
+
+
+def _md_record(record: Record, first: Record, anchor: str | None) -> str:
+    relation = str(record.get("relation", "")).replace("_", " ")
+    heading = f"{record.get('id', '')}: {record.get('key', '')}"
+    blocks = [f"### {_md_inline(heading + (f' ({relation})' if relation else ''))}"]
+    for field in ("claim", "claim_type", "contestable"):
+        if field in record and record.get(field) != first.get(field):
+            value = ("yes" if record[field] else "no") if field == "contestable" else record[field]
+            blocks.append(_md_prose(field.replace("_", " ").capitalize(), value))
+    if anchor is not None:
+        blocks.append(anchor or "No anchor recorded.")
+    if "withdrawn" in record:
+        blocks.append(f"**withdrawn:** {_md_text(record['withdrawn'])}")
+    blocks.append(_md_quote(record))
+    for label, field in (
+        ("Why", "justification"),
+        ("Note", "note"),
+        ("No identifier reason", "no_identifier_reason"),
+        ("Quote prefix", "quote_prefix"),
+        ("Quote suffix", "quote_suffix"),
+        ("Importance reason", "importance_reason"),
+        ("Contestable reason", "contestable_reason"),
+    ):
+        blocks.append(_md_prose(label, record.get(field)))
+    found = record.get("found_via")
+    blocks.append(
+        _md_list(
+            [
+                ("source", _md_identifiers(record)),
+                ("locator", _md_locator(record)),
+                ("evidence type", _md_inline(record.get("evidence_type", "reference"))),
+                ("analysis", _md_inline(record.get("analysis", ""))),
+                ("source code", _md_inline(record.get("source_code", ""))),
+                ("quote hash", _md_inline(record.get("quote_hash", ""))),
+                ("retrieved via", _md_inline(record.get("retrieved_via", ""))),
+                (
+                    "found via",
+                    ", ".join(_md_inline(v) for v in found.values())
+                    if isinstance(found, dict)
+                    else "",
+                ),
+                ("Zotero link", _md_inline(record.get("zotero_link", ""))),
+                ("derived from", _md_inline(record.get("derived_from", ""))),
+                ("added by", _md_provenance(record)),
+            ]
+        )
+    )
+    return "\n\n".join(b for b in blocks if b)
+
+
+def _render_markdown(header: dict[str, Any], records: list[Record], level: str) -> str:
+    work = header.get("work")
+    work = work if isinstance(work, dict) else {}
+    groups = _group(records)
+    blocks = [
+        f"# {_md_inline(work.get('title', 'Evidence ledger'))}: evidence ledger summary",
+        _md_list(
+            [
+                ("work", _md_inline(work.get("type", ""))),
+                ("claims", str(len(groups))),
+                ("records", str(len(records))),
+                ("quotes shown", QUOTES_SHOWN[level]),
+                ("schema", _md_inline(header.get("schema_version", ""))),
+                ("created", _md_inline(header.get("created", ""))),
+                ("location", _md_inline(work.get("location", ""))),
+            ]
+        ),
+        _md_prose("Description", header.get("description")),
+        _md_prose("Notes", header.get("notes")),
+    ]
+    for claim_id, group in groups.items():
+        first = group[0]
+        contestable = first.get("contestable")
+        claim = _md_inline(f"{claim_id}: {first.get('claim', '')}")
+        blocks.append(f"## {claim}")
+        blocks.append(
+            _md_list(
+                [
+                    ("type", _md_inline(first.get("claim_type", ""))),
+                    ("importance", _md_inline(first.get("importance", ""))),
+                    (
+                        "contestable",
+                        "" if contestable is None else ("yes" if contestable else "no"),
+                    ),
+                ]
+            )
+        )
+        each = any(r.get("anchor") != first.get("anchor") for r in group)
+        if not each:
+            blocks.append(_md_anchor(first.get("anchor")))
+        for record in group:
+            anchor = _md_anchor(record.get("anchor")) if each else None
+            blocks.append(_md_record(record, first, anchor))
+    return "\n\n".join(b for b in blocks if b) + "\n"
+
+
 def summarize_ledger(
-    path: str, out: str, level: str = "full", include_withdrawn: bool = False
+    path: str,
+    out: str,
+    level: str = "full",
+    include_withdrawn: bool = False,
+    format: str = "html",
 ) -> dict[str, Any]:
-    """Write an HTML summary to a new file; refuses if the level still leaks source text."""
+    """Write an HTML or Markdown summary to a new file; refuses if the level still leaks source
+    text. Raises ValueError for an unknown format or level, a bad `out` or a failed publication
+    check, and FileExistsError when `out` exists."""
+    if format not in FORMATS:
+        raise ValueError(f"format must be one of {', '.join(FORMATS)}")
     if level not in export.LEVELS:
         raise ValueError(f"level must be one of {', '.join(export.LEVELS)}")
     if Path(out).resolve() == Path(path).resolve():
@@ -401,7 +627,13 @@ def summarize_ledger(
     ]
     if problems := export.publication_problems(header, kept, records, level):
         raise ValueError("Publication check failed: " + "; ".join(problems))
-    text = render(header, kept, level)
+    text = (render if format == "html" else _render_markdown)(header, kept, level)
     with open(out, "x", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
-    return {"path": out, "level": level, "records": len(kept), "claims": len(_group(kept))}
+    return {
+        "path": out,
+        "level": level,
+        "format": format,
+        "records": len(kept),
+        "claims": len(_group(kept)),
+    }

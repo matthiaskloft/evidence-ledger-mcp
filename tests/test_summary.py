@@ -348,6 +348,7 @@ def test_ac_5_title_falls_back_and_empty_ledger(tmp_path: Path) -> None:
 def test_ac_6_header_claim_and_anchor_sections(path: str) -> None:
     header = json.loads(Path(path).read_text("utf-8").splitlines()[0])
     header["ledger"].update(description="A ledger description.", notes="A header note.")
+    header["ledger"]["work"]["location"] = "docs/paper.qmd"
     Path(path).write_text(json.dumps(header) + "\n", "utf-8")
     anchor = {"prefix": "We saw that ", "exact": "ledgers cut", "suffix": " errors."}
     add(path, claim_id="C-0001", importance="critical", importance_reason="Key.", anchor=anchor)
@@ -366,7 +367,11 @@ def test_ac_6_header_claim_and_anchor_sections(path: str) -> None:
         "records: 5",
         "quotes shown: complete",
     ]
+    assert items[4].startswith("schema: ") and items[4] != "schema: "
+    assert items[5].startswith("created: ") and items[5] != "created: "
+    assert items[6] == "location: docs/paper.qmd"
     assert "type: empirical" in items and "importance: critical" in items
+    assert items.count("contestable: yes") == 2  # one per claim section
     paragraphs = [(visible(t), t) for b, t in inlines(text) if b == "paragraph"]
     plain = [v for v, _ in paragraphs]
     assert plain[:2] == ["Description: A ledger description.", "Notes: A header note."]

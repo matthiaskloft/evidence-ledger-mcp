@@ -14,3 +14,6 @@ release-notes.md
 
 # Real PDFs fetched by the network tests (not republished)
 tests/.pdf-cache/
+
+# Output of tools/render_sample.py
+artifacts/

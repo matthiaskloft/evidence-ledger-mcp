@@ -16,7 +16,7 @@ Artifact evidence: moving, importing or exporting to another directory rebases r
 
 Masked exports accept `max_words` from 1 to 25. With a focus they keep a centred window, shifting at the quote edges to use the budget; otherwise they keep the start and end. Cuts are marked with “…”; quotes shorter than the budget stay whole. A focus longer than the budget is refused. Without `max_words`, masking still keeps only the first and last words (at most three each and half the quote), even with a focus. The export header records `level` and `max_words`.
 
-`summarize_ledger` writes a self-contained HTML report grouped by claim, with `full`, `masked` and `locator` levels. Print it from a browser to produce a PDF; the server does not write PDFs directly. Masked summaries use the default start/end masking and do not accept `max_words`.
+`summarize_ledger` writes a self-contained HTML report grouped by claim, with `full`, `masked` and `locator` levels. Print it from a browser to produce a PDF; the server does not write PDFs directly. Masked summaries use the default start/end masking and do not accept `max_words`. With `format="markdown"` (default `"html"`) it writes the same summary as Markdown to the new file `out`, to drop into Quarto, MkDocs or README sources: an H1 title, one H2 per claim and one H3 per record, with ledger text escaped so it renders literally and only http(s) URLs and DOIs linked. The Markdown has no relink data block, so `relink_html` works on HTML summaries only. The result carries `format`.
 
 ## Embedding
 

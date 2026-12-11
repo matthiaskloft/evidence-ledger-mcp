@@ -51,6 +51,153 @@ def write(path: str, **kwargs: Any) -> str:
     return Path(out).read_text("utf-8")
 
 
+def edit_last(path: str, **changes: Any) -> None:
+    """Change the last record by hand (None removes a field): add_record refuses such values."""
+    lines = Path(path).read_text("utf-8").splitlines()
+    record = {**json.loads(lines[-1]), **changes}
+    lines[-1] = json.dumps({k: v for k, v in record.items() if v is not None})
+    Path(path).write_text("\n".join(lines) + "\n", "utf-8")
+
+
+def write_md(path: str, **kwargs: Any) -> str:
+    out = str(Path(path).parent / "summary.md")
+    summary.summarize_ledger(path, out, format="markdown", **kwargs)
+    return Path(out).read_text("utf-8")
+
+
+def test_ac_1_html_result_has_format(path: str) -> None:
+    add(path)
+    out = str(Path(path).parent / "summary.html")
+    result = summary.summarize_ledger(path, out, format="html")
+    assert result == {"path": out, "level": "full", "format": "html", "records": 1, "claims": 1}
+    other = str(Path(path).parent / "default.html")
+    summary.summarize_ledger(path, other)
+    assert Path(out).read_text("utf-8") == Path(other).read_text("utf-8")
+
+
+def test_ac_2_markdown_file_and_result(path: str) -> None:
+    add(path)
+    out = Path(path).parent / "summary.md"
+    result = summary.summarize_ledger(path, str(out), format="markdown")
+    assert result == {
+        "path": str(out),
+        "level": "full",
+        "format": "markdown",
+        "records": 1,
+        "claims": 1,
+    }
+    text = out.read_text("utf-8")
+    assert not any(t in text for t in ("<script", "<style", "<html"))
+    with pytest.raises(FileExistsError):
+        summary.summarize_ledger(path, str(out), format="markdown")
+
+
+def test_ac_3_markdown_structure(path: str) -> None:
+    add(path, claim="Second claim.", claim_id="C-0002")
+    add(
+        path,
+        claim="First claim.",
+        claim_id="C-0001",
+        anchor={"prefix": "We ", "exact": "cut", "suffix": " it"},
+    )
+    text = write_md(path)
+    assert text.startswith("# Example work: evidence ledger summary\n")
+    assert "- **work:** manuscript" in text and "- **claims:** 2" in text
+    assert text.index("## C-0001: First claim.") < text.index("## C-0002: Second claim.")
+    assert "- **type:** empirical" in text and "- **contestable:** yes" in text
+    assert "**In the work:** We **cut** it" in text
+    assert "### R-0001: exampleStudy2026 (supports)" in text
+
+
+def test_ac_3_markdown_differing_anchors_and_empty(path: str) -> None:
+    add(path, claim_id="C-0001")
+    add(path, claim_id="C-0001", key="otherStudy2026", anchor={"exact": "other words"})
+    add(path, claim_id="C-0001", key="thirdStudy2026")
+    edit_last(path, anchor=None)
+    text = write_md(path)
+    assert text.count("**In the work:**") == 2 and "No anchor recorded." in text
+
+
+def test_ac_3_markdown_empty_ledger(path: str) -> None:
+    text = write_md(path)
+    assert "- **claims:** 0" in text and "- **records:** 0" in text and "## " not in text
+
+
+def test_ac_4_markdown_record_fields(path: str) -> None:
+    add(path, quote_focus="unchecked citations", note="A note.", url="https://example.org/a(b)")
+    ledger.withdraw_record(path, "R-0001", "Duplicate")
+    text = write_md(path, include_withdrawn=True)
+    assert "(https://example.org/a%28b%29)" in text
+    assert "> Ledger records reduced **unchecked citations** from 40 to 3 per manuscript" in text
+    assert "**Why:** The quoted sentence states both counts." in text
+    assert "**Note:** A note." in text
+    assert "**withdrawn: Duplicate**" in text
+    assert "doi [10.1000/example](https://doi.org/10.1000/example)" in text
+    assert "- **locator:** page 4" in text and "- **evidence type:** reference" in text
+    assert "- **added by:** agent, Claude Code, claude-opus-5-5" in text
+
+
+def test_ac_4_markdown_focus_not_unique(path: str) -> None:
+    add(path)
+    edit_last(path, quote="aa bb aa", quote_focus="aa")
+    assert "> aa bb aa" in write_md(path)
+
+
+def test_ac_5_markdown_escapes(path: str) -> None:
+    add(
+        path,
+        claim="Line one\nline *two* <afterwards> [a](b)",
+        note="intro\n- item\n1. first\n2) second",
+    )
+    text = write_md(path)
+    assert "## C-0001: Line one line \\*two\\* \\<afterwards\\> \\[a\\](b)" in text
+    assert "\\- item" in text and "1\\. first" in text and "2\\) second" in text
+    assert "\n- item" not in text
+
+
+def test_ac_5_markdown_quote_lines_keep_prefix(path: str) -> None:
+    add(path)
+    edit_last(path, quote="first\n\n- second\n# third")
+    text = write_md(path)
+    assert "> first\n>\n> \\- second\n> \\# third" in text
+
+
+@pytest.mark.parametrize("url", ["javascript:alert(1)", "data:text/html,danger"])
+def test_ac_5_markdown_unsafe_urls_are_text(path: str, url: str) -> None:
+    add(path)
+    edit_last(path, url=url)
+    text = write_md(path)
+    assert f"]({url}" not in text
+    assert f"[{url}]" not in text
+    assert "; " + url.replace("(", "(").replace("*", "\\*") in text
+
+
+def test_ac_6_markdown_levels_and_check(path: str) -> None:
+    add(path)
+    add(path, key="gone2026")
+    ledger.withdraw_record(path, "R-0002", "Duplicate")
+    masked = write_md(path, level="masked")
+    assert "Ledger records" in masked and "unchecked citations from 40" not in masked
+    assert "gone2026" not in masked
+    Path(path).parent.joinpath("summary.md").unlink()
+    assert "> " not in write_md(path, level="locator")
+    Path(path).parent.joinpath("summary.md").unlink()
+    assert "gone2026" in write_md(path, include_withdrawn=True)
+
+
+def test_ac_6_markdown_leaky_note_writes_nothing(path: str) -> None:
+    add_with_note(path, f"Says: {QUOTE.upper()}!")
+    out = Path(path).parent / "summary.md"
+    with pytest.raises(ValueError, match="R-0001"):
+        summary.summarize_ledger(path, str(out), level="masked", format="markdown")
+    assert not out.exists()
+
+
+def test_ac_7_unknown_format(path: str) -> None:
+    with pytest.raises(ValueError, match="format must be one of"):
+        summary.summarize_ledger(path, str(Path(path).parent / "x"), format="pdf")
+
+
 def test_groups_by_claim_in_order(path: str) -> None:
     add(path, claim="Second claim.", claim_id="C-0002")
     add(path, claim="First claim.", claim_id="C-0001")

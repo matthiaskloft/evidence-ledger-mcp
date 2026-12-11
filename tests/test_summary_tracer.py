@@ -50,6 +50,10 @@ async def summarize(tmp: Path) -> None:
         again = {"path": path, "out": out}
         assert (await session.call_tool("summarize_ledger", again)).isError
 
+        md = str(tmp / "summary.md")
+        result = await call(session, "summarize_ledger", path=path, out=md, format="markdown")
+        assert (result["format"], result["records"], result["claims"]) == ("markdown", 2, 2)
+
     html = (tmp / "summary.html").read_text("utf-8")
     assert "<title>Example work: evidence ledger summary</title>" in html
     assert html.index("C-0001") < html.index("C-0002")
@@ -58,6 +62,9 @@ async def summarize(tmp: Path) -> None:
     assert "Ledger records" in html and "per manuscript" in html
     assert "reduced unchecked" not in html
     assert "<script>" not in html
+    markdown = (tmp / "summary.md").read_text("utf-8")
+    assert markdown.startswith("# Example work: evidence ledger summary")
+    assert "Authors kept the habit \\<afterwards\\>." in markdown
 
 
 def test_summary_over_stdio(tmp_path: Path) -> None:

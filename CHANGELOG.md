@@ -4,6 +4,10 @@ Changes to the MCP server package `evidence-ledger-mcp`. Schema changes are rele
 
 ## [Unreleased]
 
+### Added
+
+- `summarize_ledger`: a `format` argument, `html` (default) or `markdown`, writes the summary as Markdown to drop into docs, with the same levels, publication check and claim grouping; the result gains `format` (#53).
+
 ## [0.6.1] - 2026-11-24
 
 ### Fixed

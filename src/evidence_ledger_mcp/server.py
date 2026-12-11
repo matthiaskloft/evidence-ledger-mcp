@@ -230,12 +230,14 @@ def summarize_ledger(
     out: str,
     level: Literal["full", "masked", "locator"] = "full",
     include_withdrawn: bool = False,
+    format: Literal["html", "markdown"] = "html",
 ) -> Record:
-    """Write a standalone HTML summary of the records, grouped by claim, to a new file. Levels
+    """Write a summary of the records, grouped by claim, to a new file: a standalone HTML page
+    (default) or, with `format` "markdown", a Markdown document to drop into your docs. Levels
     and the publication check work as in `export_ledger`, and `out` is never overwritten. A
     `full` summary holds whole quotes: keep it private. For a PDF, print the HTML from a
     browser; its print style shows link targets and avoids splitting records where possible."""
-    return summary.summarize_ledger(path, out, level, include_withdrawn)
+    return summary.summarize_ledger(path, out, level, include_withdrawn, format)
 
 
 @mcp.tool()

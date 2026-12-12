@@ -12,6 +12,7 @@ Exit status 2: the installed package cannot write Markdown summaries yet.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import importlib
 import inspect
@@ -47,76 +48,129 @@ LINKS = (
     "<http://example.org/auto>\nhttps://example.org/bare www.example.org/www\n"
     "[text](https://example.org) ![img](https://example.org/x.png)\n"
     "@octocat and @example/team, #123, GH-45, example/repo#6, fixes #7\n"
-    "<!-- comment -->\n<script>alert(1)</script> <img src=x onerror=alert(1)>"
+    "<!-- comment -->\n<script>alert(1)</script> <img src=x onerror=alert(1)>\n"
+    "see https://example.org/a_b_c and www.example.org"
 )
-LONG = " ".join(f"Sentence {n} of a long invented passage about ledgers." for n in range(1, 120))
+LONG = " ".join(f"Sentence {n} of a long invented passage." for n in range(1, 8))
+
+
+def digest(text: str) -> str:
+    """The sha256 of invented artifact content, as the schema wants it (64 hex digits)."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def build(path: str) -> None:
-    """Write the invented ledger: a few records per hostile category."""
+    """Write the invented ledger: every rendering case once, merged into few records."""
     ledger.create_ledger(path, {"title": "Example *work* <draft> & more", "type": "manuscript"})
     ids: list[str] = []
 
     def add(**changes: Any) -> None:
-        """Add a record, then set fields the checks would refuse (an unused `None` drops one)."""
-        record = ledger.add_record(path, {**BASE, **changes}, PROVENANCE)
+        """Add a record (a `None` field is dropped, as the checks refuse it) and keep its id."""
+        fields = {**BASE, **changes}
+        record = ledger.add_record(
+            path, {k: v for k, v in fields.items() if v is not None}, PROVENANCE
+        )
         ids.append(record["id"])
 
     def edit_last(**changes: Any) -> None:
+        """Set fields the checks would refuse (an unused `None` drops one)."""
         rows = Path(path).read_text("utf-8").splitlines()
         edited = {**json.loads(rows[-1]), **changes}
         rows[-1] = json.dumps({k: v for k, v in edited.items() if v is not None})
         Path(path).write_text("\n".join(rows) + "\n", "utf-8")
 
     add()  # plain
-    # A claim text that differs within one claim (same claim_id).
-    add(key="otherStudy2025", relation="partially_supports")
+    # A claim text that differs within one claim (same claim_id); line starts in a note.
+    add(key="otherStudy2025", relation="partially_supports", note=LINE_STARTS)
     edit_last(claim_id="C-0001", claim="Ledgers cut unchecked citations a lot.")
-    # Markup characters and multi-line text.
+    # Markup characters and multi-line text; the odd URL; withdrawn with markup in the reason.
     add(
         claim="Line one\nline *two* <afterwards> [a](b) & &lt; ~~gone~~ `code` _x_ a|b \\ end",
         key="markupStudy_2024",
         anchor={"exact": "line *two*"},
         quote="first line\n\n- second\n# third\n  indented quote line",
         quote_focus="second",
+        relation="contrasts",
+        url="https://example.org/paper?a=1&b=(2)#frag_(x)",
     )
-    # An anchor whose prefix and suffix touch it, with and without markup in them.
+    ledger.withdraw_record(path, ids[-1], "Duplicate of *R-0001* <x> & [y](z)")
+    # One claim, two records whose anchors touch their prefix and suffix, with and without markup.
+    touching = "Before<b>line *two*after is the claim, and prefix**exact**suffix _too_"
     add(
-        claim="Before<b>line *two*after is the claim",
+        claim=touching,
         key="touchingStudy2024",
         anchor={"exact": "line *two*", "prefix": "Before<b>", "suffix": "after"},
     )
     add(
-        claim="prefix**exact**suffix _and_ more",
+        claim=touching,
+        claim_id="C-0003",
         key="touchingStudy2023",
         anchor={"exact": "**exact**", "prefix": "prefix", "suffix": "suffix"},
     )
-    # Line starts, HTML, comments, URLs, mentions and issue references in free text.
-    add(key="lineStudy2022", claim="A third claim.", anchor={"exact": "third claim"})
-    edit_last(note=LINE_STARTS, url="javascript:alert(1)")
-    add(key="linkStudy2021", claim="A fourth claim.", anchor={"exact": "fourth claim"})
-    edit_last(note=LINKS, url="https://example.org/paper?a=1&b=(2)#frag_(x)")
-    add(key="bareUrlStudy2020", claim="A fifth claim.", anchor={"exact": "fifth claim"})
-    edit_last(url="example.org/no-scheme", note="see https://example.org/a_b_c and www.example.org")
-    # Non-ASCII, empty optional fields, long text.
+    # HTML, comments, URLs, mentions and issue references in a note; the bare and scheme-less URL.
+    add(
+        key="linkStudy2021",
+        claim="A third claim.",
+        anchor={"exact": "third claim"},
+        note=LINKS,
+    )
+    edit_last(url="example.org/no-scheme")
+    # Non-ASCII, a claim that needs no full evidence, relation "background".
     add(
         key="unicodeStudy2019",
-        claim="Größe, naïve café, 日本語, العربية, emoji 🙂, ‮rtl override‬, zero​width",
+        claim=(
+            "Größe, naïve café, 日本語, العربية, emoji 🙂, "
+            "\u202ertl override\u202c, zero\u200bwidth"
+        ),
+        claim_type="background",
+        contestable=False,
+        contestable_reason="Plain background text.",
+        relation="background",
         anchor={"exact": "日本語"},
         quote="Größe naïve café 日本語 العربية 🙂",
         quote_focus="日本語",
     )
-    add(key="emptyStudy2018", claim="A sixth claim.", anchor={"exact": "sixth claim"})
+    edit_last(url="javascript:alert(1)")  # the schema allows only http(s) URLs
+    add(key="emptyStudy2018", claim="A fourth claim.", anchor={"exact": "fourth claim"})
     edit_last(doi=None, locator=None, quote_focus=None, justification=None, note="")
     add(
         key="longStudy2017",
         claim=LONG,
-        anchor={"exact": "Sentence 60 of"},
+        claim_type="definition",
+        relation="method",
+        anchor={"exact": "Sentence 3 of"},
         quote=LONG,
-        quote_focus="Sentence 60 of",
+        quote_focus="Sentence 3 of",
     )
-    add(key="withdrawnStudy2016", claim="A seventh claim.", anchor={"exact": "seventh claim"})
-    ledger.withdraw_record(path, ids[-1], "Duplicate of *R-0001* <x> & [y](z)")
+    # Artifact evidence: an analysis output with its script, built on a record; a source file.
+    report = {
+        "path": "results/report.txt",
+        "sha256": digest("invented report"),
+        "locator": "Table 1",
+    }
+    script = {"path": "analysis/run.R", "sha256": digest("invented script")}
+    add(
+        key="analysisStudy2026",
+        claim="A fifth claim.",
+        claim_type="method",
+        anchor={"exact": "fifth claim"},
+        evidence_type="analysis_output",
+        analysis={"report": report, "script": script},
+        derived_from=[ids[0]],
+        locator=None,
+    )
+    add(
+        key="sourceStudy2026",
+        claim="A sixth claim.",
+        anchor={"exact": "sixth claim"},
+        evidence_type="source_code",
+        source_code={
+            "path": "src/tool.py",
+            "sha256": digest("invented source"),
+            "locator": "def main",
+        },
+        locator=None,
+    )
 
 
 PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">

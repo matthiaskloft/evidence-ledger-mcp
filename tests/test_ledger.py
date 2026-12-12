@@ -993,6 +993,7 @@ def test_ac_7_validate_reports_related_contestable_disagreement(pair: tuple[str,
         "C-0001: records disagree on contestable across related ledgers",
         "C-0001: records disagree on contestable_reason across related ledgers",
     ]
+    assert all(p.endswith(FIX_TEXT) for p in problems)  # AC-11
 
 
 def test_ac_8_messages_hold_no_stored_text(path: str) -> None:

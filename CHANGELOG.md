@@ -4,6 +4,10 @@ Changes to the MCP server package `evidence-ledger-mcp`. Schema changes are rele
 
 ## [Unreleased]
 
+### Changed
+
+- Records of one claim must agree on all claim-level fields, not only `claim` and `importance`: also `claim_type`, `contestable`, `contestable_reason` and `importance_reason`. `add_record`, `move_record` and `update_record(s)` refuse a disagreeing record (the error names the fix), `update_record(s)` copy a change of these fields to the claim's other records, and `validate_ledger` reports `C-xxxx: records disagree on <field>` (with `across related ledgers` for related ledgers). Existing ledgers whose records of a claim differ in these fields now fail validation (#72).
+
 ### Added
 
 - `summarize_ledger` has a `format` argument, `html` (default) or `markdown`, and its result a `format` field. The Markdown file has the HTML summary's structure and information (no contents list or data block), shows every ledger value literally and links only `http(s)` URLs and DOIs; the HTML summary is unchanged (#87).

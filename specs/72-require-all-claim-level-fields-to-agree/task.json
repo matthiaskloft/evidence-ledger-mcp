@@ -1,0 +1,326 @@
+{
+  "$schema": "https://raw.githubusercontent.com/matthiaskloft/factory-tools/main/schemas/task/0.3.0.json",
+  "schema_version": "0.3.0",
+  "kind": "task",
+  "repo": "matthiaskloft/evidence-ledger-mcp",
+  "issue": 72,
+  "title": "Require all claim-level fields to agree across records of one claim",
+  "problem": "Records sharing a claim_id must agree on `claim` and `importance`, but nothing checks the other claim-level fields: `claim_type`, `contestable`, `contestable_reason` and `importance_reason`. One record can call a claim contestable (with a quote) while another record of the same claim calls it non-contestable and carries no quote, which undermines the rule that contestable claims need full evidence. `add_record`, `move_record` and `update_record(s)` accept such records, `update_record(s)` does not copy a change of these fields to the claim's other records, and `validate_ledger` returns `[]` for a ledger holding them. The cause is the field list `CLAIM_FIELDS = (\"claim\", \"importance\")` in `src/evidence_ledger_mcp/ledger.py` and the matching per-field checks in `validate_ledger`, which only cover claim text and importance.",
+  "non_goals": [
+    "Storing claim fields once instead of repeating them in every record; that schema design question stays open and this change keeps the fields repeated.",
+    "Changing the vendored schema in `schema/` or its descriptions.",
+    "Changing the result of `check_ledger` or any other tool besides `add_record`, `move_record`, `update_record`, `update_records` and `validate_ledger`.",
+    "Repairing existing ledgers automatically; disagreeing records are only reported or refused."
+  ],
+  "decisions": [
+    {
+      "id": "D-1",
+      "point": "The issue is marked on hold until you decide whether claim fields stay repeated in every record. Should this fix go ahead now, with the fields still repeated, or wait for that schema decision?",
+      "kind": "needs_human",
+      "why_it_matters": "If claims end up stored once, this check is no longer needed and the work is wasted. Going ahead now closes the hole where a contestable claim can lose its quote requirement.",
+      "options": [
+        "Go ahead now with the fields still repeated in every record",
+        "Wait for the schema decision; close or park this issue"
+      ],
+      "recommendation": "Go ahead now. The check is small, and it protects the contestable rule until the schema changes.",
+      "chosen": "Go ahead now with the fields still repeated in every record",
+      "source": "maintainer",
+      "affects": []
+    },
+    {
+      "id": "D-2",
+      "point": "Which claim-level fields must agree across records that share a claim_id, in addition to claim and importance?",
+      "kind": "needs_human",
+      "why_it_matters": "This sets which existing ledgers become invalid. Requiring identical free-text reasons may be too strict for records written at different times.",
+      "options": [
+        "claim_type and contestable only",
+        "claim_type, contestable and contestable_reason",
+        "All four: claim_type, contestable, contestable_reason, importance_reason"
+      ],
+      "recommendation": "claim_type and contestable only. They are the fields that change behaviour; the free-text reasons may differ in wording.",
+      "chosen": "All four: claim_type, contestable, contestable_reason, importance_reason",
+      "source": "maintainer",
+      "affects": [
+        "add_record",
+        "move_record",
+        "validate_ledger",
+        "AC-1",
+        "AC-2",
+        "AC-3",
+        "AC-5",
+        "AC-6",
+        "AC-7"
+      ]
+    },
+    {
+      "id": "D-3",
+      "point": "CLAIM_FIELDS drives two things: add, move and update refuse a record that disagrees, and update_records copies a change to sibling records. Should the new fields also be copied to siblings on update? Without copying, changing contestable on one record of a multi-record claim is always refused.",
+      "kind": "needs_human",
+      "why_it_matters": "It decides whether update_records' documented behaviour changes and how an agent changes contestable on a claim with several records. Copying contestable=false also needs a contestable_reason on every sibling.",
+      "options": [
+        "Enforce and copy: siblings get the change, as claim and importance do now",
+        "Enforce only: refuse disagreement, no copying"
+      ],
+      "recommendation": "Enforce and copy, with the field set from D-2, so an agent can still change a claim in one call.",
+      "chosen": "Enforce and copy: siblings get the change, as claim and importance do now",
+      "source": "maintainer",
+      "affects": [
+        "update_record",
+        "update_records",
+        "AC-4",
+        "AC-8"
+      ]
+    },
+    {
+      "id": "D-4",
+      "point": "The issue says validate_ledger returns [] for the reproduction, but today validate_ledger reports nothing about disagreement on any claim field, not even claim or importance. Disagreement is only refused on add, move and update. Should validate_ledger also report claim-field disagreement in existing ledgers?",
+      "kind": "needs_human",
+      "why_it_matters": "Hand-edited or older ledgers already on disk can hold disagreeing records. Only a check in validate_ledger finds them. It would add a new key to the validate_ledger result, which agents read.",
+      "options": [
+        "Yes: add a gaps entry listing claim_ids whose records disagree, with the field names",
+        "No: refuse disagreement on add, move and update only"
+      ],
+      "recommendation": "Yes. Add a gaps entry, e.g. claim_conflicts: {claim_id: [field names]}, holding ids and field names only, never the values.",
+      "chosen": "Yes: add a gaps entry listing claim_ids whose records disagree, with the field names",
+      "source": "maintainer",
+      "affects": [
+        "validate_ledger",
+        "AC-5",
+        "AC-6",
+        "AC-7"
+      ]
+    },
+    {
+      "id": "D-5",
+      "point": "D-4 was asked on a wrong premise: validate_ledger already reports `C-0001: records disagree on claim text` and `... on importance` (also `... across related ledgers`), and it returns a list of problem strings, so it has no gaps entry. How should the answer 'yes, report it' be carried out?",
+      "kind": "needs_human",
+      "why_it_matters": "A gaps entry would need a new result shape for validate_ledger (breaking its list[str] return) or a change to check_ledger instead; problem strings keep the existing format agents already read.",
+      "options": [
+        "Problem strings in validate_ledger's existing format, one per claim and field, e.g. `C-0001: records disagree on contestable`",
+        "Also add a gaps.claim_conflicts entry {claim_id: [field names]} to check_ledger's result"
+      ],
+      "recommendation": "Problem strings in the existing format; no new result key and no check_ledger change.",
+      "affects": [
+        "validate_ledger",
+        "AC-5",
+        "AC-6",
+        "AC-7"
+      ]
+    },
+    {
+      "id": "D-6",
+      "point": "How a missing field compares with a present one.",
+      "kind": "decided",
+      "choice": "As `_check` already does with `.get()`: an absent field counts as the value None, so a record with `contestable_reason` and one without it disagree, in add/move/update and in validate_ledger alike.",
+      "reason": "Keeps the refusal and the report consistent with the existing comparison; `claim_type` and `contestable` are required by the schema, so the case only arises for the two reasons and for invalid records.",
+      "affects": [
+        "AC-5",
+        "AC-6"
+      ]
+    },
+    {
+      "id": "D-7",
+      "point": "Wording of the new validate_ledger problems.",
+      "kind": "decided",
+      "choice": "Use the field name: `<claim_id>: records disagree on <field>; set one value with update_record, which copies it to every record of the claim` and the same with `across related ledgers` before the semicolon; the existing `claim text` and `importance` messages stay word for word. Messages hold ids and field names only, never values.",
+      "reason": "Follows the existing message format and standards/outputs/agent.md (an error echoes no stored content and names the fix).",
+      "affects": [
+        "AC-5",
+        "AC-6",
+        "AC-7",
+        "AC-11"
+      ]
+    },
+    {
+      "id": "D-8",
+      "point": "Hostile-data and publication checks for the outputs.",
+      "kind": "decided",
+      "choice": "A test uses records whose disagreeing reasons contain markup, line breaks, non-ASCII and link-like text and asserts none of it appears in the messages; the publication check runs as one of the wrapper checks.",
+      "reason": "standards/outputs/agent.md and standards/outputs/published.md; the outputs carry only ids and field names, so rendering checks do not apply.",
+      "affects": [
+        "AC-8",
+        "AC-10"
+      ]
+    },
+    {
+      "id": "D-9",
+      "point": "The refusal and problem texts name the fix.",
+      "kind": "decided",
+      "choice": "The refusal of add_record, move_record and update_record(s) for every claim field becomes `<field> differs from <id> on <claim_id>; every record of a claim must agree on it, so change it with update_record, which copies it to every record of the claim` (one shared format, so claim and importance refusals get the same suffix and keep their prefix). The new validate_ledger problems carry the suffix of D-7. The allowed values are those of the other records, which the message does not echo.",
+      "reason": "standards/outputs/agent.md: an error names what was wrong and the fix, and echoes no stored content.",
+      "affects": [
+        "AC-1",
+        "AC-11"
+      ]
+    }
+  ],
+  "interface": [
+    {
+      "kind": "mcp_tool",
+      "name": "add_record",
+      "signature": "Unchanged arguments. Now also refuses a record whose claim_type, contestable, contestable_reason or importance_reason differs from another record with the same claim_id in this ledger or the related ledgers, with ValueError `<field> differs from <id> on <claim_id>; every record of a claim must agree on it, so change it with update_record, which copies it to every record of the claim`.",
+      "change": "changed"
+    },
+    {
+      "kind": "mcp_tool",
+      "name": "move_record",
+      "signature": "Unchanged arguments. The same refusal as add_record against the target and related ledgers.",
+      "change": "changed"
+    },
+    {
+      "kind": "mcp_tool",
+      "name": "update_record",
+      "signature": "Unchanged arguments. A change to any of claim, importance, claim_type, contestable, contestable_reason, importance_reason (null removes the field) is copied to every record with the same claim_id, also in related ledgers; every affected record is then checked and nothing is written if one fails.",
+      "change": "changed"
+    },
+    {
+      "kind": "mcp_tool",
+      "name": "update_records",
+      "signature": "Unchanged arguments; claim-level changes copied as in update_record.",
+      "change": "changed"
+    },
+    {
+      "kind": "mcp_tool",
+      "name": "validate_ledger",
+      "signature": "validate_ledger(path, related=None) -> list[str]; additionally returns `<claim_id>: records disagree on <field>; set one value with update_record, which copies it to every record of the claim` for field in claim_type, contestable, contestable_reason, importance_reason, and the same with `across related ledgers` before the semicolon with related.",
+      "change": "changed"
+    }
+  ],
+  "change_level": {
+    "rung": 2,
+    "justification": "Extends the behaviour of existing functions (the CLAIM_FIELDS tuple and the per-field checks in validate_ledger) without new public functions; a body-only change (rung 1) does not describe the changed tool behaviour agents see."
+  },
+  "acceptance_criteria": [
+    {
+      "id": "AC-1",
+      "statement": "add_record refuses a record whose contestable differs from an existing record with the same claim_id, raising ValueError whose message starts with `contestable differs from R-0001 on C-0001`, and the ledger file is unchanged.",
+      "verified_by": "test",
+      "output": "refusal-errors"
+    },
+    {
+      "id": "AC-2",
+      "statement": "add_record refuses a record that differs only in claim_type, only in contestable_reason, or only in importance_reason from another record of its claim, each error naming that field; a record agreeing on all six claim fields is still accepted.",
+      "verified_by": "test",
+      "output": "refusal-errors"
+    },
+    {
+      "id": "AC-3",
+      "statement": "move_record refuses moving a record into a ledger where a record of the same claim_id has a different claim_type, and neither ledger file changes.",
+      "verified_by": "test",
+      "output": "refusal-errors"
+    },
+    {
+      "id": "AC-4",
+      "statement": "update_record on one record of a claim with two records, with changes {contestable: false, contestable_reason: <text>}, sets both fields on both records, and the quote fields of the sibling stay as they were.",
+      "verified_by": "test"
+    },
+    {
+      "id": "AC-5",
+      "statement": "validate_ledger on a ledger with the issue's reproduction (two valid records of C-0001, one contestable with quote and claim_type empirical, one non-contestable with a contestable_reason and claim_type background) returns a list with one problem starting `C-0001: records disagree on claim_type`, one starting `C-0001: records disagree on contestable;` and one starting `C-0001: records disagree on contestable_reason`, and no other claim-disagreement problem.",
+      "verified_by": "test",
+      "output": "validate-problems"
+    },
+    {
+      "id": "AC-6",
+      "statement": "validate_ledger reports a problem starting `C-0001: records disagree on importance_reason` for two records of one claim whose importance_reason differs, and returns [] for a ledger whose records of each claim agree on all six fields.",
+      "verified_by": "test",
+      "output": "validate-problems"
+    },
+    {
+      "id": "AC-7",
+      "statement": "validate_ledger with related reports a problem starting `C-0001: records disagree on contestable across related ledgers` when the claim's records in the two ledgers differ in contestable, and the existing claim text and importance messages are unchanged.",
+      "verified_by": "test",
+      "output": "validate-problems"
+    },
+    {
+      "id": "AC-8",
+      "statement": "Records whose differing contestable_reason or importance_reason values hold markup, multi-line, non-ASCII, very long and link- or mention-like text produce refusal errors and validate_ledger problems that contain only ids, field names and the fixed fix text, none of the stored text.",
+      "verified_by": "test",
+      "output": "validate-problems"
+    },
+    {
+      "id": "AC-9",
+      "statement": "The README tool table and multi-ledger section, and the add_record, update_record, update_records, move_record and validate_ledger docstrings in server.py, name all six claim-level fields that must agree and are copied; CHANGELOG.md has an Unreleased entry for #72.",
+      "verified_by": "review",
+      "output": "tool-docs"
+    },
+    {
+      "id": "AC-10",
+      "statement": "The publication check passes on the changed files.",
+      "verified_by": "command",
+      "command": "uv run python tools/check_public.py",
+      "output": "tool-docs"
+    },
+    {
+      "id": "AC-11",
+      "statement": "The refusal error of add_record for a differing claim field and each new validate_ledger disagreement problem name the fix: they contain `update_record` and say it copies the value to every record of the claim.",
+      "verified_by": "test",
+      "output": "refusal-errors"
+    }
+  ],
+  "edge_cases": [
+    "A claim field holding an invalid, unhashable value (a list or object): the schema error is reported and the disagreement check skips it without crashing.",
+    "One record has contestable_reason or importance_reason and another of the same claim lacks it: that is a disagreement (D-6).",
+    "update_record with {contestable: true} on a claim whose sibling has no quote: refused by the sibling's schema check, nothing written.",
+    "update_record setting importance to null without removing importance_reason: refused because importance_reason requires importance (schema), nothing written.",
+    "Withdrawn records keep taking part in the comparison, as they do today for claim and importance.",
+    "Several fields disagree on one claim: one problem per field, in a stable order."
+  ],
+  "affected_files": [
+    {
+      "path": "src/evidence_ledger_mcp/ledger.py",
+      "change": "modified"
+    },
+    {
+      "path": "src/evidence_ledger_mcp/server.py",
+      "change": "modified"
+    },
+    {
+      "path": "tests/test_ledger.py",
+      "change": "modified"
+    },
+    {
+      "path": "README.md",
+      "change": "modified"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "change": "modified"
+    }
+  ],
+  "dependencies": [],
+  "outputs": [
+    {
+      "name": "validate-problems",
+      "consumed_by": [
+        "agent"
+      ],
+      "detail": "Problem strings in the list returned by the validate_ledger MCP tool."
+    },
+    {
+      "name": "refusal-errors",
+      "consumed_by": [
+        "agent"
+      ],
+      "detail": "ValueError messages of add_record, move_record and update_record(s), returned as tool errors."
+    },
+    {
+      "name": "tool-docs",
+      "consumed_by": [
+        "agent",
+        "published"
+      ],
+      "detail": "MCP tool docstrings in server.py, which agents read as descriptions, and the README and changelog in the public repository."
+    }
+  ],
+  "risk": {
+    "level": "med",
+    "reason": "Existing ledgers with differing reasons or claim types become invalid under validate_ledger, and add/move/update start refusing records they accepted before; update now rewrites more sibling fields."
+  },
+  "size": "M",
+  "docs_to_update": [
+    "README.md",
+    "src/evidence_ledger_mcp/server.py",
+    "CHANGELOG.md"
+  ]
+}

@@ -865,3 +865,162 @@ def test_update_records_names_every_item_touching_a_failing_record(
             [second],
         )
     assert snapshot(first, second) == before
+
+
+HOSTILE = "<b>*x*</b> `code`\nline two ☃ https://example.invalid/x @someone " + "long " * 200
+FIX_TEXT = "update_record, which copies it to every record of the claim"
+
+
+def non_contestable(record: dict[str, Any], **changes: Any) -> dict[str, Any]:
+    """A second record of the claim of `record` that is not contestable and has no quote."""
+    second = {
+        **record,
+        "id": "R-0002",
+        "claim_type": "background",
+        "contestable": False,
+        "contestable_reason": "Common knowledge.",
+        **changes,
+    }
+    for field in ("quote", "quote_hash"):
+        second.pop(field, None)
+    return second
+
+
+def append_record(path: str, record: dict[str, Any]) -> None:
+    with open(path, "a", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(record) + "\n")
+
+
+def test_ac_1_add_record_refuses_a_different_contestable(path: str) -> None:
+    add(path)
+    before = Path(path).read_bytes()
+    with pytest.raises(ValueError, match=r"^contestable differs from R-0001 on C-0001"):
+        add(path, claim_id="C-0001", contestable=False, contestable_reason="Plain.")
+    assert Path(path).read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "changes, field",
+    [
+        ({"claim_type": "background"}, "claim_type"),
+        ({"contestable_reason": "Reason."}, "contestable_reason"),
+        ({"importance": "critical", "importance_reason": "Why."}, "importance"),
+    ],
+)
+def test_ac_2_add_record_refuses_a_different_claim_field(
+    path: str, changes: dict[str, Any], field: str
+) -> None:
+    add(path)
+    with pytest.raises(ValueError, match=f"^{field} differs from R-0001 on C-0001") as error:
+        add(path, claim_id="C-0001", **changes)
+    assert FIX_TEXT in str(error.value)  # AC-11
+    # The refused record is not in the claim yet: the hint names the value to copy too.
+    assert "give this record the value of R-0001" in str(error.value)
+
+
+def test_ac_2_add_record_refuses_a_different_importance_reason(path: str) -> None:
+    add(path, importance="critical", importance_reason="One.")
+    with pytest.raises(ValueError, match=r"^importance_reason differs from R-0001 on C-0001"):
+        add(path, claim_id="C-0001", importance="critical", importance_reason="Two.")
+    same = add(path, claim_id="C-0001", importance="critical", importance_reason="One.")
+    assert same["id"] == "R-0002"
+
+
+def test_ac_3_move_record_refuses_a_different_claim_type(pair: tuple[str, str]) -> None:
+    first, second = pair
+    add_related(first, [second])
+    append_record(second, non_contestable(ledger.read(first)[1][0], contestable=True))
+    before = snapshot(first, second)
+    with pytest.raises(ValueError, match="claim_type differs from R-0002 on C-0001"):
+        ledger.move_record(first, "R-0001", second)
+    assert snapshot(first, second) == before
+
+
+def test_ac_4_update_record_copies_contestable_to_siblings(path: str) -> None:
+    add(path)
+    add(path, claim_id="C-0001", key="other")
+    sibling = ledger.read(path)[1][1]
+    changes = {"contestable": False, "contestable_reason": "Common knowledge."}
+    ledger.update_record(path, "R-0001", changes)
+    for record in ledger.read(path)[1]:
+        assert record["contestable"] is False
+        assert record["contestable_reason"] == "Common knowledge."
+    assert ledger.read(path)[1][1]["quote"] == sibling["quote"]
+    assert ledger.validate_ledger(path) == []
+
+
+def test_update_record_contestable_true_needs_sibling_quote(path: str) -> None:
+    first = add(path)
+    append_record(path, non_contestable(first))
+    before = Path(path).read_bytes()
+    changes = {"contestable": True, "contestable_reason": None, "claim_type": "empirical"}
+    with pytest.raises(ValueError, match="quote"):
+        ledger.update_record(path, "R-0001", changes)
+    assert Path(path).read_bytes() == before
+
+
+def disagreeing(path: str) -> None:
+    append_record_to = add(path)
+    append_record(path, non_contestable(append_record_to))
+
+
+def test_ac_5_validate_reports_the_issue_reproduction(path: str) -> None:
+    disagreeing(path)
+    problems = ledger.validate_ledger(path)
+    assert [p.split(";")[0] for p in problems] == [
+        "C-0001: records disagree on claim_type",
+        "C-0001: records disagree on contestable",
+        "C-0001: records disagree on contestable_reason",
+    ]
+    assert all(p.endswith(FIX_TEXT) for p in problems)  # AC-11
+
+
+def test_ac_6_validate_reports_importance_reason_and_accepts_agreement(path: str) -> None:
+    add(path, importance="critical", importance_reason="One.")
+    second = add(path, claim_id="C-0001", importance="critical", importance_reason="One.")
+    assert ledger.validate_ledger(path) == []
+    rewrite_line(path, 2, {**second, "importance_reason": "Two."})
+    problems = ledger.validate_ledger(path)
+    assert len(problems) == 1
+    assert problems[0].startswith("C-0001: records disagree on importance_reason")
+
+
+def test_ac_7_validate_reports_related_contestable_disagreement(pair: tuple[str, str]) -> None:
+    first, second = split_claim(pair)
+    rewrite_line(
+        second, 1, {**ledger.read(second)[1][0], "contestable": False, "contestable_reason": "R."}
+    )
+    problems = ledger.validate_ledger(first, [second])
+    assert [p.split(";")[0] for p in problems] == [
+        "C-0001: records disagree on contestable across related ledgers",
+        "C-0001: records disagree on contestable_reason across related ledgers",
+    ]
+    assert all(p.endswith(FIX_TEXT) for p in problems)  # AC-11
+
+
+def test_ac_8_messages_hold_no_stored_text(path: str) -> None:
+    first = add(path, importance="critical", importance_reason=HOSTILE, contestable_reason=HOSTILE)
+    with pytest.raises(ValueError, match=r"^importance_reason differs") as error:
+        add(
+            path,
+            claim_id="C-0001",
+            importance="critical",
+            importance_reason="Other.",
+            contestable_reason=HOSTILE,
+        )
+    append_record(
+        path,
+        {**first, "id": "R-0002", "importance_reason": "Other.", "contestable_reason": "<i>ü</i>"},
+    )
+    messages = [str(error.value), *ledger.validate_ledger(path)]
+    assert len(messages) == 3
+    for message in messages:
+        assert "<" not in message and "\n" not in message and "☃" not in message
+        assert "https" not in message and "@someone" not in message and len(message) < 300
+
+
+def test_validate_skips_unhashable_claim_fields(path: str) -> None:
+    first = add(path)
+    append_record(path, {**first, "id": "R-0002", "contestable_reason": ["x"]})
+    problems = ledger.validate_ledger(path)
+    assert not any("records disagree on contestable_reason" in p for p in problems)

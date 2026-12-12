@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import anyio
+from markdown_it import MarkdownIt
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -62,3 +63,45 @@ async def summarize(tmp: Path) -> None:
 
 def test_summary_over_stdio(tmp_path: Path) -> None:
     anyio.run(summarize, tmp_path)
+
+
+async def summarize_markdown(tmp: Path) -> None:
+    params = StdioServerParameters(command=sys.executable, args=["-m", "evidence_ledger_mcp"])
+    async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+        await session.initialize()
+        path = str(tmp / "ledger.jsonl")
+        await call(session, "create_ledger", path=path, work=WORK)
+        await call(session, "add_record", path=path, record=RECORD, provenance=PROVENANCE)
+        await call(session, "add_record", path=path, record=OTHER, provenance=PROVENANCE)
+
+        refused = str(tmp / "refused.md")
+        bad = await session.call_tool(
+            "summarize_ledger", {"path": path, "out": refused, "format": "pdf"}
+        )
+        assert bad.isError
+        text = "".join(getattr(part, "text", "") for part in bad.content)
+        assert "format" in text and "html" in text and "markdown" in text
+        assert "citations" not in text and "afterwards" not in text
+        assert not Path(refused).exists()
+
+        out = str(tmp / "summary.md")
+        result = await call(session, "summarize_ledger", path=path, out=out, format="markdown")
+        assert result == {
+            "path": out,
+            "level": "full",
+            "records": 2,
+            "claims": 2,
+            "format": "markdown",
+        }
+
+    md = MarkdownIt("gfm-like", {"linkify": True})
+    tokens = md.parse((tmp / "summary.md").read_text("utf-8"))
+    heads = [
+        (t.tag, tokens[i + 1].content) for i, t in enumerate(tokens) if t.type == "heading_open"
+    ]
+    assert heads[0] == ("h1", "Example work: evidence ledger summary")
+    assert [text.split(":")[0] for tag, text in heads if tag == "h2"] == ["C-0001", "C-0002"]
+
+
+def test_ac_12_ac_13_markdown_over_stdio(tmp_path: Path) -> None:
+    anyio.run(summarize_markdown, tmp_path)

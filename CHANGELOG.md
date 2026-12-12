@@ -4,6 +4,10 @@ Changes to the MCP server package `evidence-ledger-mcp`. Schema changes are rele
 
 ## [Unreleased]
 
+### Added
+
+- `summarize_ledger` has a `format` argument, `html` (default) or `markdown`, and its result a `format` field. The Markdown file has the HTML summary's structure and information (no contents list or data block), shows every ledger value literally and links only `http(s)` URLs and DOIs; the HTML summary is unchanged (#87).
+
 ## [0.6.1] - 2026-11-24
 
 ### Fixed

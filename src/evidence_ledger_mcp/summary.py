@@ -389,7 +389,9 @@ def render(header: dict[str, Any], records: list[Record], level: str) -> str:
 
 
 FORMATS = ("html", "markdown")
-_MD_SPECIAL = re.compile(r"[\\`*_\[\]<>#|~&@]|:(?=//)")
+# A dot between word characters is escaped too, so that GFM and linkify do not turn
+# scheme-less text such as www.example.org or name.py into a link.
+_MD_SPECIAL = re.compile(r"[\\`*_\[\]<>#|~&@]|:(?=//)|(?<=\w)\.(?=\w)")
 _MD_BREAK = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85]")
 _MD_URL = re.compile(r"https?://[^\s<>]+", re.IGNORECASE)
 _MD_LINE_START = re.compile(r"^(?:(\d+)([.)])|[-+=])")
@@ -402,7 +404,8 @@ def _md_escape(text: str) -> str:
 
 
 def _md_text(text: str) -> str:
-    """Escaped text in which a bare http(s) URL is an explicit autolink, shown as written."""
+    """Escaped text in which a bare http(s) URL is a link whose label is the URL as written (an
+    autolink would let the renderer normalise the label, e.g. `%41` to `A`)."""
     out: list[str] = []
     pos = 0
     for match in _MD_URL.finditer(text):
@@ -410,7 +413,7 @@ def _md_text(text: str) -> str:
         while url.endswith(")") and url.count(")") > url.count("("):
             url = url[:-1]
         out.append(_md_escape(text[pos : match.start()]))
-        out.append(f"<{url}>")
+        out.append(f"[{_md_escape(url)}]({_md_href(url)})")
         pos = match.start() + len(url)
     out.append(_md_escape(text[pos:]))
     return "".join(out)

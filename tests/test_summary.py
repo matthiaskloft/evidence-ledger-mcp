@@ -427,9 +427,25 @@ def test_ac_8_bare_url_in_prose_is_an_autolink(path: str) -> None:
     urls = ["https://example.org/a_b_c*d_", "https://example.org/x_(y)"]
     assert len(opens) == 2
     for i, url in zip(opens, urls, strict=True):
-        assert tokens[i].attrs["href"] == url
+        # Parentheses in the destination are percent-encoded; the URL is the same.
+        assert str(tokens[i].attrs["href"]).replace("%28", "(").replace("%29", ")") == url
         assert tokens[i + 1].content == url
     assert shown(tokens) == f"see {urls[0]} and ({urls[1]})."
+
+
+def test_ac_8_percent_escapes_stay_in_the_shown_url(path: str) -> None:
+    add_with_note(path, "see https://example.org/%41 now")
+    tokens = after_label(write_md(path), "Note")
+    i = next(i for i, c in enumerate(tokens) if c.type == "link_open")
+    assert tokens[i].attrs["href"] == "https://example.org/%41"
+    assert tokens[i + 1].content == "https://example.org/%41"
+
+
+def test_ac_7_text_without_a_scheme_is_never_a_link(path: str) -> None:
+    add_with_note(path, "see www.example.org, name.py and example.org/f; v1.2 stays")
+    tokens = after_label(write_md(path), "Note")
+    assert not any(c.type == "link_open" for c in tokens)
+    assert shown(tokens) == "see www.example.org, name.py and example.org/f; v1.2 stays"
 
 
 @pytest.mark.parametrize(

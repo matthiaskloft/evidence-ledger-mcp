@@ -174,7 +174,7 @@ def test_annotations_and_header_notes_are_visible(path: str) -> None:
 
 def test_grouping_preserves_different_anchors_and_reasons(path: str) -> None:
     add(path, claim_id="C-0001")
-    add(
+    add_edited(  # by hand: add_record refuses a record that disagrees on contestable
         path,
         claim_id="C-0001",
         anchor={"exact": "Another occurrence in the work."},
@@ -328,7 +328,10 @@ def test_ac_3_structure(path: str) -> None:
 def test_ac_4_same_information_as_html(path: str, level: str) -> None:
     add(path, claim="Second claim *two*.", claim_id="C-0002", note="A | b <i>\n- c", key="k_2")
     add(path, claim="First claim.", claim_id="C-0001", quote_focus="unchecked citations")
-    add(path, claim="First claim.", claim_id="C-0001", key="otherStudy2026", claim_type="method")
+    # By hand: add_record refuses a record that disagrees on claim_type.
+    add_edited(
+        path, claim="First claim.", claim_id="C-0001", key="otherStudy2026", claim_type="method"
+    )
     add(path, claim="Third claim.", claim_id="C-0003", anchor={"marker": "Intro", "exact": "x y"})
     ledger.withdraw_record(path, "R-0003", "Duplicate <b>")
     kwargs: dict[str, Any] = {"level": level, "include_withdrawn": True}

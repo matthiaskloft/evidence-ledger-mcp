@@ -120,8 +120,10 @@ def add_record(
     they are exported with masked and locator ledgers; a record that repeats 24 or more letters
     and digits of its own quote in another field is refused, naming the field. A project with
     several ledgers keeps ids unique across them: pass the other ledgers' paths as `related`
-    every time: the new `id` and `claim_id` are numbered past those of all of them, and `claim`
-    and `importance` must agree with the records of the same claim in them."""
+    every time: the new `id` and `claim_id` are numbered past those of all of them. The claim-level
+    fields `claim`, `importance`, `claim_type`, `contestable`, `contestable_reason` and
+    `importance_reason` must agree with the records of the same claim in them; change them with
+    `update_record`, which copies the change to every record of the claim."""
     return ledger.add_record(path, record, provenance, related)
 
 
@@ -134,7 +136,10 @@ def update_record(
     and a withdrawn record cannot be edited. A new `quote` gets a new `quote_hash`; a removed one
     drops it. The record's `provenance` is not touched: it records the original assessment (who,
     which model, which manuscript revision, when), not later edits. A change to `claim` or
-    `importance` is copied to every record with the same `claim_id`; a claim may span related
+    `importance`, `claim_type`, `contestable`, `contestable_reason` or `importance_reason` is
+    copied to every record with the same `claim_id` (a null removes the field from all of them;
+    set `contestable_reason` together with `contestable: false`, and note that `contestable:
+    true` needs a quote on every record); a claim may span related
     ledgers, so pass their paths as `related` (the same list every time) to update its records
     there too. The same checks as `add_record` apply to every affected ledger, and nothing is
     written when one fails."""
@@ -149,12 +154,14 @@ def update_records(
     state (two items on one record return the same, fully updated record).
     `updates` is a list of `{"id": "R-0001", "changes": {...}}`; each `changes` works as in
     `update_record`, and provenance stays as it was. Updates apply in order, so a later one sees
-    an earlier one (a duplicate id is allowed), and claim-level changes are copied to the claim's
-    other records, also in the `related` ledgers (pass the same list every time). Every affected
-    record is checked against the final state of all ledgers. If any item is refused, the error
-    lists all refusals, each prefixed with the item index and record id, and nothing is written;
-    otherwise the changed ledgers are rewritten together, related ones first and the edited one
-    last: all files or none (on a write error the files already replaced are restored)."""
+    an earlier one (a duplicate id is allowed), and claim-level changes (`claim`, `importance`,
+    `claim_type`, `contestable`, `contestable_reason`, `importance_reason`) are copied to the
+    claim's other records, also in the `related` ledgers (pass the same list every time). Every
+    affected record is checked against the final state of all ledgers. If any item is refused, the
+    error lists all refusals, each prefixed with the item index and record id, and nothing is
+    written; otherwise the changed ledgers are rewritten together, related ones first and the
+    edited one last: all files or none (on a write error the files already replaced are
+    restored)."""
     return ledger.update_records(path, updates, related)
 
 
@@ -163,8 +170,9 @@ def move_record(path: str, id: str, to: str, related: list[str] | None = None) -
     """Move a record (withdrawn ones too) from the ledger at `path` to the ledger at `to`,
     keeping its `id`, `claim_id` and provenance, and return it. Refused when both are the same
     file, the id is missing from `path` or already used in `to`, or the record fails the checks
-    of `add_record` against `to` and the `related` ledgers (header text, claim text or
-    importance of its claim). The claim may then span both ledgers: pass the project's other
+    of `add_record` against `to` and the `related` ledgers (header text, or any of the six
+    claim-level fields: `claim`, `importance`, `claim_type`, `contestable`, `contestable_reason`,
+    `importance_reason`). The claim may then span both ledgers: pass the project's other
     ledgers as `related` to later calls so it stays consistent. Both files are rewritten
     together, `to` first, all or none (on a write error the one already replaced is restored).
     The id is not reused as long as `related` lists every ledger of the project each time."""
@@ -196,8 +204,11 @@ def validate_ledger(path: str, related: list[str] | None = None) -> list[str]:
     """Validate a whole ledger; returns the problems found, empty if valid. Pass the other
     ledgers of the project as `related` (the same list as for `add_record`) to also report ids
     used in more than one of them (`R-0001: id also used in <ledger>`) and claims whose records
-    disagree on claim text or importance across them (`C-0001: records disagree on claim text
-    across related ledgers`)."""
+    disagree across them. Records of one claim must agree on `claim`, `importance`, `claim_type`,
+    `contestable`, `contestable_reason` and `importance_reason`; each disagreement is one problem
+    naming the field (`C-0001: records disagree on contestable; set one value with
+    update_record, which copies it to every record of the claim`, with `across related ledgers`
+    before the semicolon for related ledgers)."""
     return ledger.validate_ledger(path, related)
 
 

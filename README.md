@@ -104,7 +104,7 @@ Pass absolute ledger paths to tools; relative paths resolve against the server's
 | `validate_ledger` | Checks a whole ledger and lists the problems found, including records of one claim that disagree on claim text or importance and, with `related`, IDs also used in another ledger and claims whose records disagree across the ledgers. |
 | `withdraw_record` | Marks a record withdrawn, with a reason, instead of deleting it. |
 | `export_ledger` | Writes the ledger as JSON or JSON Lines at a chosen level to a new file. |
-| `summarize_ledger` | Writes a standalone HTML summary grouped by claim to a new file. |
+| `summarize_ledger` | Writes a standalone HTML summary (or, with `format="markdown"`, a Markdown file) grouped by claim to a new file. |
 | `embed_ledger` | Marks each claim in the work's rendered HTML and links it to its evidence, as end notes or in a side panel, in a new file. |
 | `check_ledger` | Reads the ledger and reports gaps, anchors missing from the work, records from another revision and quotes not found in source text you pass in or the server fetches from public URLs. Writes nothing. |
 | `resolve_links` | Matches each source to a PDF in a `sources/` folder of only the cited PDFs (best named `<citation key>.pdf`; else by DOI, ISBN or title from your bibliography) or in a `link_map` from your reference library, finds the quoted passage by its hash and writes a link file named `.private.json` with the file and page. |

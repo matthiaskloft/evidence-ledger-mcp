@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import json
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
 import pytest
+from markdown_it import MarkdownIt
+from markdown_it.token import Token
 
-from evidence_ledger_mcp import ledger, summary
+from evidence_ledger_mcp import export, ledger, summary
 
 WORK = {"title": "Example work", "type": "manuscript"}
 PROVENANCE = {"by_type": "agent", "by": "Claude Code", "model": "claude-opus-5-5"}
@@ -37,12 +40,16 @@ def add(path: str, **changes: Any) -> dict[str, Any]:
     return ledger.add_record(path, {**RECORD, **changes}, PROVENANCE)
 
 
-def add_with_note(path: str, note: str) -> None:
-    """Add a record, then put a note on it by hand: add_record refuses such notes."""
-    add(path)
+def add_edited(path: str, **fields: Any) -> None:
+    """Add a record, then set fields on it by hand: add_record refuses some values."""
+    add(path, key=f"editedStudy{len(Path(path).read_text('utf-8').splitlines())}")
     lines = Path(path).read_text("utf-8").splitlines()
-    lines[-1] = json.dumps({**json.loads(lines[-1]), "note": note})
+    lines[-1] = json.dumps({**json.loads(lines[-1]), **fields})
     Path(path).write_text("\n".join(lines) + "\n", "utf-8")
+
+
+def add_with_note(path: str, note: str) -> None:
+    add_edited(path, note=note)
 
 
 def write(path: str, **kwargs: Any) -> str:
@@ -203,3 +210,263 @@ def test_contents_list_claims_only_when_several(path: str) -> None:
     assert html.index('class="toc"') < html.index('<section class="claim"')
     assert '<a href="#claim-C-0002">' in html and 'id="claim-C-0002"' in html
     assert 'class="dot rel-contrasts"' in html and 'href="#contents"' in html
+
+
+# Markdown summary, read as GitHub's Markdown shows it (markdown-it-py, gfm-like with linkify).
+
+INLINE_TAGS = {"a", "b", "strong", "em", "mark", "code", "s"}
+SKIPPED_TAGS = {"style", "script", "title"}
+HTML_ONLY = {"contents", "Claims", "↑"}  # the contents list, which the Markdown does not have
+
+
+class _Text(HTMLParser):
+    """Visible text of HTML; block tags separate words, inline tags do not."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: list[str] = []
+        self.skip = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.skip += tag in SKIPPED_TAGS
+        self.parts.append("" if tag in INLINE_TAGS else " ")
+
+    def handle_endtag(self, tag: str) -> None:
+        self.skip -= tag in SKIPPED_TAGS
+        self.parts.append("" if tag in INLINE_TAGS else " ")
+
+    def handle_data(self, data: str) -> None:
+        if not self.skip:
+            self.parts.append(data)
+
+
+def visible(html: str) -> str:
+    parser = _Text()
+    parser.feed(html)
+    return " ".join("".join(parser.parts).split())
+
+
+def words(html: str) -> set[str]:
+    return {w for w in (w.strip(":;,()") for w in visible(html).split()) if w}
+
+
+def gfm() -> MarkdownIt:
+    return MarkdownIt("gfm-like", {"linkify": True})
+
+
+def write_md(path: str, **kwargs: Any) -> str:
+    out = str(Path(path).parent / "summary.md")
+    summary.summarize_ledger(path, out, format="markdown", **kwargs)
+    return Path(out).read_text("utf-8")
+
+
+def collapse(text: str) -> str:
+    return " ".join(text.split())
+
+
+def children(md: str) -> list[Token]:
+    return [c for t in gfm().parse(md) for c in t.children or []]
+
+
+def after_label(md: str, label: str) -> list[Token]:
+    """The inline tokens of the paragraph that starts with `**label:**`, after the label."""
+    for token in gfm().parse(md):
+        if token.type == "inline" and token.content.startswith(f"**{label}:**"):
+            return (token.children or [])[3:]
+    raise AssertionError(f"no {label} paragraph")
+
+
+def shown(tokens: list[Token]) -> str:
+    return collapse(
+        "".join(
+            " " if t.type == "softbreak" else t.content for t in tokens if t.type != "html_inline"
+        )
+    )
+
+
+def test_ac_1_html_is_unchanged_by_format(path: str) -> None:
+    add(path, claim_id="C-0001")
+    add(path, claim="Second claim.", claim_id="C-0002", key="otherStudy2026")
+    header, records = ledger.read(path)
+    expected = summary.render(header, [export.export_record(r, "full") for r in records], "full")
+    default = write(path)
+    explicit = str(Path(path).parent / "explicit.html")
+    result = summary.summarize_ledger(path, explicit, format="html")
+    assert default == Path(explicit).read_text("utf-8") == expected
+    assert result["format"] == "html"
+
+
+def test_ac_2_result_keys_and_no_text(path: str) -> None:
+    add(path)
+    out = str(Path(path).parent / "summary.md")
+    result = summary.summarize_ledger(path, out, format="markdown")
+    assert set(result) == {"path", "level", "records", "claims", "format"}
+    assert (result["format"], result["records"], result["claims"]) == ("markdown", 1, 1)
+    assert not any(isinstance(v, str) and "citations" in v for v in result.values())
+
+
+def test_ac_3_structure(path: str) -> None:
+    add(path, claim="Second claim.", claim_id="C-0002")
+    add(path, claim="First claim.", claim_id="C-0001")
+    add(path, claim="First claim.", claim_id="C-0001", key="otherStudy2026")
+    md = write_md(path)
+    tokens = gfm().parse(md)
+    heads = [
+        (t.tag, tokens[i + 1].content) for i, t in enumerate(tokens) if t.type == "heading_open"
+    ]
+    assert [tag for tag, _ in heads] == ["h1", "h2", "h3", "h3", "h2", "h3"]
+    assert heads[0][1] == "Example work: evidence ledger summary"
+    assert heads[1][1].startswith("C-0001") and heads[4][1].startswith("C-0002")
+    assert [h[1].split()[0] for h in heads if h[0] == "h3"] == ["R-0002", "R-0003", "R-0001"]
+    types = [t.type for t in tokens]
+    assert types.index("bullet_list_open") < next(i for i, t in enumerate(tokens) if t.tag == "h2")
+    assert "<script" not in md and "evidence-ledger-data" not in md
+    assert "contents" not in md.lower()
+
+
+@pytest.mark.parametrize("level", ["full", "masked", "locator"])
+def test_ac_4_same_information_as_html(path: str, level: str) -> None:
+    add(path, claim="Second claim *two*.", claim_id="C-0002", note="A | b <i>\n- c", key="k_2")
+    add(path, claim="First claim.", claim_id="C-0001", quote_focus="unchecked citations")
+    add(path, claim="First claim.", claim_id="C-0001", key="otherStudy2026", claim_type="method")
+    add(path, claim="Third claim.", claim_id="C-0003", anchor={"marker": "Intro", "exact": "x y"})
+    ledger.withdraw_record(path, "R-0003", "Duplicate <b>")
+    kwargs: dict[str, Any] = {"level": level, "include_withdrawn": True}
+    from_html = words(write(path, **kwargs)) - HTML_ONLY
+    from_md = words(gfm().render(write_md(path, **kwargs))) - HTML_ONLY
+    assert from_md == from_html
+    for token in (
+        "Why",
+        "Note",
+        "In",
+        "Evidence",
+        "source",
+        "locator",
+        "added",
+        "k_2",
+        "withdrawn",
+    ):
+        assert token in from_md
+
+
+HOSTILE = [
+    "* star _under_ `code` [a](b) # h | pipe \\ back ~ tilde ~~gone~~ **bold**",
+    "<b>bold</b> <!-- comment --> &lt; & <script>x</script> <https://x.example/>",
+    "| a | b |\n|---|---|\n| 1 | 2 |",
+    "- dash\n+ plus\n= eq\n---\n1. one\n10) ten\n> quote\n#head\n    indent\n```\nfence\n```\n~~~",
+    "javascript:alert(1) [x](javascript:alert(1)) @octocat #12 ftp://example.org",
+    "Größe 日本語 🙂 العربية ‮rtl",
+    "long " + "word " * 600,
+    "a\r\nWindows\r\n\r\nline ends\r\n",
+]
+BLOCKS_FROM_TEXT = {"table_open", "html_block", "ordered_list_open", "code_block", "fence", "hr"}
+INLINE_FROM_TEXT = {"em_open", "s_open", "image", "code_inline"}
+
+
+@pytest.mark.parametrize("value", HOSTILE)
+def test_ac_5_hostile_text_is_literal(path: str, value: str) -> None:
+    add_with_note(path, value)
+    md = write_md(path)
+    assert shown(after_label(md, "Note")) == collapse(value)
+    tokens = gfm().parse(md)
+    assert not BLOCKS_FROM_TEXT & {t.type for t in tokens}
+    assert [t.tag for t in tokens if t.type == "heading_open"] == ["h1", "h2", "h3"]
+    assert [t.type for t in tokens].count("bullet_list_open") == 3
+    inline = [c for c in children(md) if c.type != "html_inline"]
+    assert not INLINE_FROM_TEXT & {c.type for c in inline}
+    # Only the anchor's own bold is raw HTML.
+    assert {c.content for c in children(md) if c.type == "html_inline"} <= {
+        "<strong>",
+        "</strong>",
+    }
+    hrefs = [c.attrs["href"] for c in children(md) if c.type == "link_open"]
+    assert set(hrefs) <= {"https://doi.org/10.1000/example", "https://x.example/"}
+
+
+def test_ac_5_empty_value_shows_nothing(path: str) -> None:
+    add_with_note(path, "")
+    assert "Note" not in write_md(path)
+
+
+def test_ac_6_multiline_quote_is_one_blockquote(path: str) -> None:
+    add(
+        path,
+        quote="first line\n\n- second\n# third\r\n1. fourth\n  indented\n",
+        quote_focus="second",
+    )
+    tokens = gfm().parse(write_md(path))
+    types = [t.type for t in tokens]
+    start, end = types.index("blockquote_open"), types.index("blockquote_close")
+    assert types.count("blockquote_open") == 1
+    assert types[start + 1 : end] == ["paragraph_open", "inline", "paragraph_close"]
+    assert (
+        shown(tokens[start + 2].children or []) == "first line - second # third 1. fourth indented"
+    )
+
+
+def test_ac_7_links_only_for_http_and_doi(path: str) -> None:
+    add(path, url="https://example.org/paper?a=1&b=(2)#frag_(x)")
+    add_edited(path, url="javascript:alert(1)")
+    add_edited(path, url="ftp://example.org/x", doi="10.1000/a b<c>")
+    md = write_md(path)
+    hrefs = [str(c.attrs["href"]) for c in children(md) if c.type == "link_open"]
+    assert "https://example.org/paper?a=1&b=(2)#frag_(x)" in [
+        h.replace("%28", "(").replace("%29", ")") for h in hrefs
+    ]
+    assert "https://doi.org/10.1000/example" in hrefs
+    assert not any(h.startswith(("javascript", "ftp")) for h in hrefs)
+    assert all(" " not in h and "<" not in h for h in hrefs)
+    text = visible(gfm().render(md))
+    assert "javascript:alert(1)" in text and "ftp://example.org/x" in text
+
+
+def test_ac_8_bare_url_in_prose_is_an_autolink(path: str) -> None:
+    add_with_note(path, "see https://example.org/a_b_c*d_ and (https://example.org/x_(y)).")
+    tokens = after_label(write_md(path), "Note")
+    opens = [i for i, c in enumerate(tokens) if c.type == "link_open"]
+    urls = ["https://example.org/a_b_c*d_", "https://example.org/x_(y)"]
+    assert len(opens) == 2
+    for i, url in zip(opens, urls, strict=True):
+        assert tokens[i].attrs["href"] == url
+        assert tokens[i + 1].content == url
+    assert shown(tokens) == f"see {urls[0]} and ({urls[1]})."
+
+
+@pytest.mark.parametrize(
+    ("prefix", "exact", "suffix"),
+    [
+        ("prefix", "**exact**", "suffix"),
+        ("Before<b>", "line *two*", "after"),
+        ("a_", "_b_", "_c"),
+        ("", "<x> & </strong>", "tail"),
+        ("only prefix ", "exact", ""),
+        ("a", "padded", "b"),
+    ],
+)
+def test_ac_9_touching_anchor_stays_bold(path: str, prefix: str, exact: str, suffix: str) -> None:
+    add(path, anchor={"prefix": prefix, "exact": exact, "suffix": suffix})
+    html = gfm().render(write_md(path))
+    block = html.split("<strong>In the work</strong>")[1].split("<p>")[1].split("</p>")[0]
+    assert block.count("<strong>") == 1 and block.count("</strong>") == 1
+    inner = block.split("<strong>")[1].split("</strong>")[0]
+    assert visible(inner) == exact.strip()
+    assert visible(block) == collapse(prefix + exact + suffix)
+
+
+def test_ac_11_markdown_never_overwrites(path: str) -> None:
+    add(path)
+    out = Path(path).parent / "summary.md"
+    out.write_text("keep me", "utf-8")
+    with pytest.raises(FileExistsError):
+        summary.summarize_ledger(path, str(out), format="markdown")
+    assert out.read_text("utf-8") == "keep me"
+    with pytest.raises(ValueError, match="out must differ"):
+        summary.summarize_ledger(path, path, format="markdown")
+
+
+def test_invalid_format_is_refused_before_writing(path: str) -> None:
+    add(path)
+    out = Path(path).parent / "summary.pdf"
+    with pytest.raises(ValueError, match=r"format must be one of html, markdown"):
+        summary.summarize_ledger(path, str(out), format="pdf")
+    assert not out.exists()

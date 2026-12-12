@@ -322,7 +322,8 @@ def _check(header: dict[str, Any], record: Record, others: list[Record]) -> None
             if other.get(field) != record.get(field):
                 raise ValueError(
                     f"{field} differs from {other.get('id')} on {record['claim_id']}; every "
-                    f"record of a claim must agree on it, so change it with {_FIX}"
+                    f"record of a claim must agree on it: give this record the value of "
+                    f"{other.get('id')}, or change it for the whole claim with {_FIX}"
                 )
 
 

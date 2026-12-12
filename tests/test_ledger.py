@@ -914,6 +914,8 @@ def test_ac_2_add_record_refuses_a_different_claim_field(
     with pytest.raises(ValueError, match=f"^{field} differs from R-0001 on C-0001") as error:
         add(path, claim_id="C-0001", **changes)
     assert FIX_TEXT in str(error.value)  # AC-11
+    # The refused record is not in the claim yet: the hint names the value to copy too.
+    assert "give this record the value of R-0001" in str(error.value)
 
 
 def test_ac_2_add_record_refuses_a_different_importance_reason(path: str) -> None:

@@ -176,7 +176,8 @@ def _provenance(record: Record) -> str:
 def _artifact_text(
     artifact: object, esc: Callable[[str], str], link: Callable[[str], str]
 ) -> str | None:
-    """`<path or url>, <locator>, sha256 <12 chars>` for one artifact, or None if it is no dict.
+    """`<path or url>, <locator>, sha256 <12 chars>` for one artifact, or None if it is no dict
+    or shows nothing.
     Only a url is passed to `link`; path and locator are plain text."""
     if not isinstance(artifact, dict):
         return None
@@ -189,7 +190,7 @@ def _artifact_text(
         parts.append(esc(str(artifact["locator"])))
     if artifact.get("sha256"):
         parts.append("sha256 " + esc(str(artifact["sha256"])[:12]))
-    return ", ".join(parts)
+    return ", ".join(parts) or None
 
 
 def _artifacts_text(
@@ -208,7 +209,7 @@ def _artifacts_text(
             if text is None:
                 return None
             texts.append(f"{name}: {text}")
-    return "; ".join(texts) if len(texts) == len(value) else None
+    return "; ".join(texts) if texts and len(texts) == len(value) else None
 
 
 def _derived(record: Record, esc: Callable[[str], str]) -> str:

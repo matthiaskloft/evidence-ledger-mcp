@@ -632,6 +632,28 @@ def test_unexpected_artifact_shapes_fall_back_to_the_escaped_value(path: str) ->
 
 
 # GH-92 AC-9
+def test_empty_analysis_and_artifact_without_parts_fall_back_to_the_escaped_value(
+    path: str,
+) -> None:
+    add_edited(path, evidence_type="analysis_output", analysis={})
+    add_edited(path, evidence_type="analysis_output", analysis={"report": {"foo": 1}})
+    add_edited(path, evidence_type="source_code", source_code={"foo": 1})
+    html = write(path)
+    md = write_md(path)
+    assert "<dd>{}</dd>" in html
+    assert "<dd>report: {&#x27;foo&#x27;: 1}</dd>" not in html
+    assert "<dd>{&#x27;report&#x27;: {&#x27;foo&#x27;: 1}}</dd>" in html
+    assert "<dd>{&#x27;foo&#x27;: 1}</dd>" in html
+    shows = [
+        shown(t.children or [])[len("analysis: ") :]
+        for t in gfm().parse(md)
+        if t.type == "inline" and t.content.startswith("**analysis:**")
+    ]
+    assert shows == ["{}", "{'report': {'foo': 1}}"]
+    assert shown(item_tokens(md, "source code")) == "{'foo': 1}"
+
+
+# GH-92 AC-9
 def test_reference_record_without_artifacts_shows_no_artifact_rows(path: str) -> None:
     add(path)
     md = write_md(path)

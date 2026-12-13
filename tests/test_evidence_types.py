@@ -39,7 +39,8 @@ def test_artifact_lifecycle(path: str, tmp_path: Path, kind: str) -> None:
     assert gaps["missing_evidence"] == {}
     assert gaps["keys_missing_from_bibliography"] == {}
     html = summary._record(added)
-    assert kind in html and "report.txt" in html and "a" * 64 in html
+    assert kind in html and "report.txt" in html and "sha256 " + "a" * 12 in html
+    assert "a" * 13 not in html
     for level in ("masked", "locator"):
         target = str(tmp_path / f"{level}.jsonl")
         export.export_ledger(path, target, level=level)

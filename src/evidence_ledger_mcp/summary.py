@@ -173,6 +173,57 @@ def _provenance(record: Record) -> str:
     )
 
 
+def _artifact_text(
+    artifact: object, esc: Callable[[str], str], link: Callable[[str], str]
+) -> str | None:
+    """`<path or url>, <locator>, sha256 <12 chars>` for one artifact, or None if it is no dict.
+    Only a url is passed to `link`; path and locator are plain text."""
+    if not isinstance(artifact, dict):
+        return None
+    parts = []
+    if artifact.get("path"):
+        parts.append(esc(str(artifact["path"])))
+    elif artifact.get("url"):
+        parts.append(link(str(artifact["url"])))
+    if artifact.get("locator"):
+        parts.append(esc(str(artifact["locator"])))
+    if artifact.get("sha256"):
+        parts.append("sha256 " + esc(str(artifact["sha256"])[:12]))
+    return ", ".join(parts)
+
+
+def _artifacts_text(
+    field: str, value: object, esc: Callable[[str], str], link: Callable[[str], str]
+) -> str | None:
+    """The readable form of `analysis` (report and script) or `source_code`, or None when the
+    value is not shaped as the schema says, so that the caller falls back to the raw value."""
+    if field == "source_code":
+        return _artifact_text(value, esc, link)
+    if not isinstance(value, dict):
+        return None
+    texts = []
+    for name in ("report", "script"):
+        if name in value:
+            text = _artifact_text(value[name], esc, link)
+            if text is None:
+                return None
+            texts.append(f"{name}: {text}")
+    return "; ".join(texts) if len(texts) == len(value) else None
+
+
+def _derived(record: Record, esc: Callable[[str], str]) -> str:
+    value = record.get("derived_from", "")
+    if not isinstance(value, list):
+        return esc(str(value))
+    return ", ".join(esc(str(v)) for v in value)
+
+
+def _html_artifacts(record: Record, field: str) -> str:
+    value = record.get(field, "")
+    text = _artifacts_text(field, value, _e, lambda u: _link(u, u))
+    return _e(value) if text is None else text
+
+
 def _prose(cls: str, label: str, value: object) -> str:
     return f'<p class="{cls}"><b>{label}:</b> {_e(value)}</p>' if value else ""
 
@@ -221,8 +272,8 @@ def _record(record: Record, key_href: str | None = None) -> str:
             ("source", _identifiers(record)),
             ("locator", _locator(record)),
             ("evidence type", _e(record.get("evidence_type", "reference"))),
-            ("analysis", _e(record.get("analysis", ""))),
-            ("source code", _e(record.get("source_code", ""))),
+            ("analysis", _html_artifacts(record, "analysis")),
+            ("source code", _html_artifacts(record, "source_code")),
             ("quote hash", _e(record.get("quote_hash", ""))),
             ("retrieved via", _e(record.get("retrieved_via", ""))),
             (
@@ -232,7 +283,7 @@ def _record(record: Record, key_href: str | None = None) -> str:
                 else "",
             ),
             ("Zotero link", _e(record.get("zotero_link", ""))),
-            ("derived from", _e(record.get("derived_from", ""))),
+            ("derived from", _derived(record, _e)),
             ("added by", _provenance(record)),
         ]
     )
@@ -471,6 +522,22 @@ def _md_link(href: str, label: str) -> str:
     return f"[{_md_escape(label)}]({_md_href(href)})"
 
 
+def _md_plain(text: str) -> str:
+    """One escaped line with no auto-link: artifact paths and locators are never links."""
+    return _md_escape(" ".join(text.split()))
+
+
+def _md_artifact_url(url: str) -> str:
+    line = " ".join(url.split())
+    return _md_link(line, line)
+
+
+def _md_artifacts(record: Record, field: str) -> str:
+    value = record.get(field, "")
+    text = _artifacts_text(field, value, _md_plain, _md_artifact_url)
+    return _md_line(str(value)) if text is None else text
+
+
 def _md_prose(label: str, value: object) -> list[str]:
     lines = _md_lines([(str(value), False)]) if value else []
     return [f"**{label}:** " + "\n".join(lines)] if lines else []
@@ -558,8 +625,8 @@ def _md_record(record: Record) -> list[str]:
             ("source", "; ".join(parts)),
             ("locator", locator),
             ("evidence type", _md_line(str(record.get("evidence_type", "reference")))),
-            ("analysis", _md_line(str(record.get("analysis", "")))),
-            ("source code", _md_line(str(record.get("source_code", "")))),
+            ("analysis", _md_artifacts(record, "analysis")),
+            ("source code", _md_artifacts(record, "source_code")),
             ("quote hash", _md_line(str(record.get("quote_hash", "")))),
             ("retrieved via", _md_line(str(record.get("retrieved_via", "")))),
             (
@@ -569,7 +636,7 @@ def _md_record(record: Record) -> list[str]:
                 else "",
             ),
             ("Zotero link", _md_line(str(record.get("zotero_link", "")))),
-            ("derived from", _md_line(str(record.get("derived_from", "")))),
+            ("derived from", _derived(record, _md_line)),
             ("added by", added),
         ]
     )

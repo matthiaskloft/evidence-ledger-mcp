@@ -489,3 +489,153 @@ def test_invalid_format_is_refused_before_writing(path: str) -> None:
     with pytest.raises(ValueError, match=r"format must be one of html, markdown"):
         summary.summarize_ledger(path, str(out), format="pdf")
     assert not out.exists()
+
+
+FULL_HASH = "1a2b3c4d5e6f" + "0" * 52
+HOSTILE_PATH = "dir/*a_b* [x](y) <b>bold</b> & 1. - @octocat www.example.org Übersicht 表 ✓"
+HOSTILE_LOCATOR = (
+    "line one\n- two\n1. three [a](javascript:x) https://example.org/x " + "long " * 249 + "long"
+)
+HASH12 = "sha256 1a2b3c4d5e6f"
+ANALYSIS = {
+    "report": {"path": "results/report.txt", "sha256": FULL_HASH, "locator": "Table 1"},
+    "script": {"path": "analysis/run.R", "sha256": FULL_HASH},
+}
+ANALYSIS_TEXT = f"report: results/report.txt, Table 1, {HASH12}; script: analysis/run.R, {HASH12}"
+SOURCE = {"path": "src/tool.py", "sha256": FULL_HASH, "locator": "run, L1-L9"}
+SOURCE_TEXT = f"src/tool.py, run, L1-L9, {HASH12}"
+
+
+def item_tokens(md: str, label: str) -> list[Token]:
+    """The inline tokens of the list item `- **label:** ...`, after the label."""
+    for token in gfm().parse(md):
+        if token.type == "inline" and token.content.startswith(f"**{label}:**"):
+            return (token.children or [])[3:]
+    raise AssertionError(f"no {label} item")
+
+
+def meta_row(html: str, label: str) -> str:
+    start = html.index(f"<dt>{label}</dt><dd>") + len(f"<dt>{label}</dt><dd>")
+    return html[start : html.index("</dd>", start)]
+
+
+def add_artifact_records(path: str) -> None:
+    add(path, key="firstStudy2026")
+    add(path, key="secondStudy2026")
+    add_edited(
+        path,
+        evidence_type="analysis_output",
+        analysis=ANALYSIS,
+        derived_from=["R-0001", "R-0002"],
+    )
+    add_edited(path, evidence_type="source_code", source_code=SOURCE)
+
+
+# GH-92 AC-1, AC-3, AC-5
+def test_markdown_shows_artifacts_and_derived_from_readably(path: str) -> None:
+    add_artifact_records(path)
+    md = write_md(path)
+    assert shown(item_tokens(md, "analysis")) == ANALYSIS_TEXT
+    assert shown(item_tokens(md, "source code")) == SOURCE_TEXT
+    assert shown(item_tokens(md, "derived from")) == "R-0001, R-0002"
+    assert FULL_HASH not in md and "'path'" not in md and "['" not in md
+
+
+# GH-92 AC-2, AC-4, AC-6
+def test_html_shows_artifacts_like_markdown(path: str) -> None:
+    add_artifact_records(path)
+    html = write(path)
+    md = write_md(path)
+    assert visible(meta_row(html, "analysis")) == ANALYSIS_TEXT
+    assert visible(meta_row(html, "source code")) == SOURCE_TEXT
+    assert visible(meta_row(html, "derived from")) == "R-0001, R-0002"
+    for label in ("analysis", "source code", "derived from"):
+        assert visible(meta_row(html, label)) == shown(item_tokens(md, label))
+    for label in ("analysis", "source code"):
+        row = meta_row(html, label)
+        assert FULL_HASH not in row and "'path'" not in row and "{" not in row and "}" not in row
+
+
+# GH-92 AC-7, AC-12
+def test_markdown_artifact_hostile_text_is_literal_and_never_linked(path: str) -> None:
+    add_edited(
+        path,
+        evidence_type="source_code",
+        source_code={"path": HOSTILE_PATH, "sha256": FULL_HASH, "locator": HOSTILE_LOCATOR},
+    )
+    md = write_md(path)
+    tokens = item_tokens(md, "source code")
+    assert shown(tokens) == f"{collapse(HOSTILE_PATH)}, {collapse(HOSTILE_LOCATOR)}, {HASH12}"
+    assert not INLINE_FROM_TEXT & {t.type for t in tokens}
+    assert not [t for t in tokens if t.type in ("link_open", "html_inline")]
+    assert not BLOCKS_FROM_TEXT & {t.type for t in gfm().parse(md)}
+
+
+# GH-92 AC-7, AC-8
+def test_empty_locator_and_short_hash_leave_no_dangling_comma(path: str) -> None:
+    add_edited(
+        path,
+        evidence_type="analysis_output",
+        analysis={
+            "report": {"path": "r.txt", "sha256": "abc", "locator": ""},
+            "script": {"path": "s.R"},
+        },
+    )
+    expected = "report: r.txt, sha256 abc; script: s.R"
+    assert shown(item_tokens(write_md(path), "analysis")) == expected
+    assert visible(meta_row(write(path), "analysis")) == expected
+
+
+# GH-92 AC-8, AC-13
+def test_html_artifact_hostile_text_is_escaped_and_whole(path: str) -> None:
+    add_edited(
+        path,
+        evidence_type="source_code",
+        source_code={"path": HOSTILE_PATH, "sha256": FULL_HASH, "locator": HOSTILE_LOCATOR},
+    )
+    row = meta_row(write(path), "source code")
+    assert "<b>" not in row and "<a" not in row and "&lt;b&gt;bold&lt;/b&gt; &amp;" in row
+    assert visible(row) == f"{collapse(HOSTILE_PATH)}, {collapse(HOSTILE_LOCATOR)}, {HASH12}"
+
+
+# GH-92 AC-12, AC-13
+def test_artifact_urls_link_only_for_http_in_both_formats(path: str) -> None:
+    add_edited(
+        path,
+        evidence_type="analysis_output",
+        analysis={
+            "report": {"url": "https://example.org/r.txt", "sha256": FULL_HASH, "locator": "T"},
+            "script": {"url": "javascript:x", "sha256": FULL_HASH},
+        },
+    )
+    md_tokens = item_tokens(write_md(path), "analysis")
+    hrefs = [str(t.attrs["href"]) for t in md_tokens if t.type == "link_open"]
+    assert hrefs == ["https://example.org/r.txt"]
+    assert "javascript:x" in shown(md_tokens)
+    row = meta_row(write(path), "analysis")
+    assert row.count("<a ") == 1
+    assert '<a href="https://example.org/r.txt">https://example.org/r.txt</a>' in row
+    assert "javascript:x" in visible(row)
+
+
+# GH-92 AC-9
+def test_unexpected_artifact_shapes_fall_back_to_the_escaped_value(path: str) -> None:
+    add_edited(path, evidence_type="analysis_output", analysis="<x>", derived_from="R-0001")
+    add_edited(path, evidence_type="source_code", source_code=["a"])
+    html = write(path)
+    assert "<dd>&lt;x&gt;</dd>" in html and "<dd>R-0001</dd>" in html
+    assert "[&#x27;a&#x27;]" in html
+    md = write_md(path)
+    assert shown(item_tokens(md, "analysis")) == "<x>"
+    assert shown(item_tokens(md, "source code")) == "['a']"
+    assert shown(item_tokens(md, "derived from")) == "R-0001"
+
+
+# GH-92 AC-9
+def test_reference_record_without_artifacts_shows_no_artifact_rows(path: str) -> None:
+    add(path)
+    md = write_md(path)
+    html = write(path)
+    for label in ("analysis", "source code", "derived from"):
+        assert f"**{label}:**" not in md
+        assert f"<dt>{label}</dt>" not in html

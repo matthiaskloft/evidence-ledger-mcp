@@ -1,0 +1,327 @@
+{
+  "$schema": "https://raw.githubusercontent.com/matthiaskloft/factory-tools/main/schemas/task/0.4.0.json",
+  "schema_version": "0.4.0",
+  "kind": "task",
+  "repo": "matthiaskloft/evidence-ledger-mcp",
+  "issue": 92,
+  "title": "Show analysis, source code and derived-from values readably in summaries",
+  "problem": "`summarize_ledger` prints the record fields `analysis`, `source_code` and `derived_from` with Python's `str()`, in both the Markdown and the HTML summary (the record detail lists in `src/evidence_ledger_mcp/summary.py`, `_md_record` and `_record`). A reader sees a Python dict such as `{'report': {'path': ..., 'sha256': ..., 'locator': ...}, 'script': {...}}` and a Python list such as `['R-0001']` instead of the artifact paths, hashes, locators and record IDs. The rendered sample (records R-0010 and R-0011) shows the problem.",
+  "non_goals": [
+    "Changing the schema or the ledger data.",
+    "Changing exports (`export_ledger`) or `embed_ledger`.",
+    "Making artifact paths clickable links (only an artifact's http(s) `url` is linked, see D-2).",
+    "Changing the summary's data block (`RELINK_FIELDS`) or the publication check.",
+    "Changing how any other record field renders."
+  ],
+  "decisions": [
+    {
+      "id": "D-1",
+      "point": "Layout of a record's artifacts in the detail list (Markdown list item, HTML meta row).",
+      "kind": "needs_human",
+      "why_it_matters": "Fixes what the tests assert and how the analysis row looks in both formats.",
+      "options": [
+        "One row per field, artifacts joined by \"; \" on one line: `report: results/report.txt, Table 1, sha256 1a2b3c4d5e6f; script: analysis/run.R, sha256 …`",
+        "One row per field with a line break between artifacts",
+        "A nested sub-list with one item per artifact"
+      ],
+      "recommendation": "One row per field, artifacts joined by \"; \" on one line: `report: results/report.txt, Table 1, sha256 1a2b3c4d5e6f; script: analysis/run.R, sha256 …`",
+      "chosen": "One row per field, artifacts joined by \"; \" on one line: `report: results/report.txt, Table 1, sha256 1a2b3c4d5e6f; script: analysis/run.R, sha256 …`",
+      "source": "maintainer",
+      "affects": [
+        "AC-1",
+        "AC-2",
+        "AC-3",
+        "AC-4"
+      ]
+    },
+    {
+      "id": "D-2",
+      "point": "An artifact given by an https `url`: in Markdown, the escaping the other fields use (`_md_line`) shows a bare http(s) URL as a link labelled with the URL, while HTML shows it as plain text. Keep that, or show artifact URLs as plain text in both?",
+      "kind": "needs_human",
+      "why_it_matters": "The issue asks for escaping exactly like the other fields but lists clickable artifact paths as a non-goal; the two pull apart only for URL artifacts in Markdown.",
+      "options": [
+        "Use the same escaping as the other fields (an https URL in Markdown becomes a link labelled with the URL; HTML shows plain text)",
+        "Show artifact URLs as plain, unlinked text in both formats"
+      ],
+      "recommendation": "Use the same escaping as the other fields (an https URL in Markdown becomes a link labelled with the URL; HTML shows plain text)",
+      "chosen": "Show artifact URLs as plain, unlinked text in both formats",
+      "source": "maintainer",
+      "note": "but link https artifact URLs in both formats with the same helpers as the record's url field (`_link` / `_md_link`); artifact paths stay plain text.",
+      "affects": [
+        "AC-7",
+        "AC-8",
+        "AC-12",
+        "AC-13"
+      ]
+    },
+    {
+      "id": "D-3",
+      "point": "Fix both the Markdown and the HTML summary in one change.",
+      "kind": "needs_human",
+      "why_it_matters": "Sets the scope: the HTML summary has the same str() calls.",
+      "options": [
+        "Fix both formats in one change",
+        "Fix only the Markdown summary"
+      ],
+      "recommendation": "Fix both formats in one change",
+      "chosen": "Fix both formats in one change",
+      "source": "maintainer",
+      "affects": [
+        "AC-2",
+        "AC-4",
+        "AC-6"
+      ]
+    },
+    {
+      "id": "D-4",
+      "point": "How much of the sha256 the summary shows.",
+      "kind": "needs_human",
+      "why_it_matters": "The full hash is unreadable in a summary but is what identifies the file.",
+      "options": [
+        "The first 12 characters",
+        "The full hash"
+      ],
+      "recommendation": "The first 12 characters",
+      "chosen": "The first 12 characters",
+      "source": "maintainer",
+      "affects": [
+        "AC-1",
+        "AC-2",
+        "AC-3",
+        "AC-4"
+      ]
+    },
+    {
+      "id": "D-5",
+      "point": "Parts of one artifact and their order; the source_code artifact's label.",
+      "kind": "needs_human",
+      "why_it_matters": "The issue gives only the analysis example and says source_code is 'the same'; whether its single artifact gets a prefix decides the exact text AC-3 and AC-4 assert.",
+      "options": [
+        "Each artifact is `<path or url>, <locator>, sha256 <first 12 chars>`, absent or empty parts omitted; analysis artifacts prefixed `report: `/`script: `, the source_code artifact without prefix",
+        "The same, with the source_code artifact prefixed `source: `",
+        "The same, with the source_code artifact prefixed `artifact: `"
+      ],
+      "recommendation": "Each artifact is `<path or url>, <locator>, sha256 <first 12 chars>`, absent or empty parts omitted; analysis artifacts prefixed `report: `/`script: `, the source_code artifact without prefix",
+      "chosen": "Each artifact is `<path or url>, <locator>, sha256 <first 12 chars>`, absent or empty parts omitted; analysis artifacts prefixed `report: `/`script: `, the source_code artifact without prefix",
+      "source": "maintainer",
+      "affects": [
+        "AC-1",
+        "AC-3",
+        "AC-4"
+      ]
+    },
+    {
+      "id": "D-6",
+      "point": "Values not shaped as the schema says (a hand-edited ledger: analysis not a dict, derived_from not a list).",
+      "kind": "needs_human",
+      "why_it_matters": "The issue does not say how a summary treats an invalid shape; the answer adds or removes a required behaviour in AC-9.",
+      "options": [
+        "Fall back to the existing escaped str() of the value, as before; never raise",
+        "Skip the row for such a value; never raise"
+      ],
+      "recommendation": "Fall back to the existing escaped str() of the value, as before; never raise",
+      "chosen": "Fall back to the existing escaped str() of the value, as before; never raise",
+      "source": "maintainer",
+      "affects": [
+        "AC-9"
+      ]
+    },
+    {
+      "id": "D-7",
+      "point": "Hostile-data and layout criteria from the human_rendered standard.",
+      "kind": "decided",
+      "choice": "Browser width and colour-scheme checks do not apply: the change adds no layout or styles, only text inside an existing meta row. Hostile text is covered by AC-7 and AC-8; agreement between the Markdown and HTML text is AC-6.",
+      "reason": "standards/outputs/human_rendered.md",
+      "affects": [
+        "AC-6",
+        "AC-7",
+        "AC-8"
+      ]
+    },
+    {
+      "id": "D-8",
+      "point": "Which hostile-data categories the artifact-value tests cover.",
+      "kind": "decided",
+      "choice": "AC-7 and AC-8 cover every category of the hostile-data standard: markup and escape characters, line breaks and line starts, non-ASCII text, a very long path or locator, an empty locator, and link-like and mention-like text in a path or locator.",
+      "reason": "standards/outputs/human_rendered.md (hostile sample data); a review noted the first draft left out non-ASCII, long, empty and link-like values.",
+      "affects": [
+        "AC-7",
+        "AC-8"
+      ]
+    },
+    {
+      "id": "D-9",
+      "point": "How the maintainer's D-2 note is applied, since its option text (plain URLs) and its note (link https URLs) differ.",
+      "kind": "decided",
+      "choice": "The note governs: an artifact `url` with scheme http or https is rendered with `_md_link(url, url)` in Markdown and `_link(url, url)` in HTML, as the record's own `url` field is; any other scheme falls back to the escaped plain label as those helpers do. Artifact `path` and `locator` values are never wrapped in a link by the artifact formatting.",
+      "reason": "The maintainer's D-2 comment names the exact helpers and the scope (URLs linked, paths plain); the option text only rules out the Markdown-only auto-link of the first recommendation.",
+      "affects": [
+        "AC-12",
+        "AC-13"
+      ]
+    },
+    {
+      "id": "D-10",
+      "point": "A bare http(s) URL written inside an artifact `path` or `locator`: `_md_line` would auto-link it in Markdown, while HTML shows it as plain text. The earlier spec accepted the auto-link; the maintainer replied `D-10: b`, which this spec takes as the recommended option b.",
+      "kind": "needs_human",
+      "why_it_matters": "Decides whether artifact paths and locators can ever become links in the Markdown summary, and which escaping the helper uses for them.",
+      "options": [
+        "Accept it: paths and locators go through `_md_line`, so an embedded http(s) URL is auto-linked in Markdown as in other fields, and stays plain in HTML",
+        "Plain text in both formats: in Markdown collapsed to one line and escaped with `_md_escape` (no auto-link; `://` escaped, so GitHub does not link it); in HTML escaped with `_e`"
+      ],
+      "recommendation": "Plain text in both formats: in Markdown collapsed to one line and escaped with `_md_escape` (no auto-link; `://` escaped, so GitHub does not link it); in HTML escaped with `_e`",
+      "affects": [
+        "AC-7",
+        "AC-12"
+      ]
+    }
+  ],
+  "interface": [],
+  "change_level": {
+    "rung": 3,
+    "justification": "Both formats need the same per-artifact formatting; a private helper in summary.py (shared or one per format) avoids repeating it in four call sites. No public interface changes."
+  },
+  "outputs": [
+    {
+      "name": "markdown-summary",
+      "consumed_by": [
+        "human_rendered"
+      ],
+      "detail": "The Markdown file `summarize_ledger(format=\"markdown\")` writes, read on GitHub (GitHub-flavoured Markdown)."
+    },
+    {
+      "name": "html-summary",
+      "consumed_by": [
+        "human_rendered"
+      ],
+      "detail": "The HTML file `summarize_ledger` writes by default, read in a browser."
+    }
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC-1",
+      "statement": "In the Markdown summary, a record whose `analysis` has a report (path, locator, sha256) and a script (path, sha256) shows in its `analysis` list item `report: <path>, <locator>, sha256 <first 12 hex chars>; script: <path>, sha256 <first 12 hex chars>`, and the item contains no `{`, `}`, `'path'` or the full 64-character hash.",
+      "verified_by": "test",
+      "output": "markdown-summary"
+    },
+    {
+      "id": "AC-2",
+      "statement": "In the HTML summary, the same record's `analysis` meta row shows the same text as AC-1 (HTML-escaped), with no `{`, `}`, `'path'` or the full 64-character hash.",
+      "verified_by": "test",
+      "output": "html-summary"
+    },
+    {
+      "id": "AC-3",
+      "statement": "In the Markdown summary, a `source_code` record shows in its `source code` list item `<path or url>, <locator>, sha256 <first 12 hex chars>` with no prefix, no Python dict syntax and no full hash.",
+      "verified_by": "test",
+      "output": "markdown-summary"
+    },
+    {
+      "id": "AC-4",
+      "statement": "In the HTML summary, the `source code` meta row of the same record shows the same text as AC-3, with no Python dict syntax and no full hash.",
+      "verified_by": "test",
+      "output": "html-summary"
+    },
+    {
+      "id": "AC-5",
+      "statement": "A record with `derived_from: [\"R-0001\", \"R-0002\"]` shows `R-0001, R-0002` in its `derived from` item in the Markdown summary, and no `[` or `'`.",
+      "verified_by": "test",
+      "output": "markdown-summary"
+    },
+    {
+      "id": "AC-6",
+      "statement": "The HTML summary shows the same `derived from` text as the Markdown summary (`R-0001, R-0002`), and for the AC-1 and AC-3 records the visible text of the analysis and source code rows is equal in both formats.",
+      "verified_by": "test",
+      "output": "html-summary"
+    },
+    {
+      "id": "AC-7",
+      "statement": "In the Markdown summary, artifact paths and locators holding Markdown markup (`*`, `_`, `[x](y)`, `<b>`), a line break, a line start such as `1.` or `-`, a mention-like `@name`, link-like text (`www.example.org`, `[a](javascript:x)`, `https://example.org/x`), non-ASCII text (`Übersicht 表 ✓`) or a very long value (over 1000 characters) are collapsed to one line and escaped with `_md_escape`: the rendered list item shows the text literally and whole, on one line, with no markup or raw HTML interpreted and no link (no `[...](...)` produced for an embedded URL); an empty locator leaves no empty part or dangling comma.",
+      "verified_by": "test",
+      "output": "markdown-summary"
+    },
+    {
+      "id": "AC-8",
+      "statement": "In the HTML summary, the same hostile artifact values as in AC-7 are HTML-escaped (no unescaped `<`, `>` or `&` from the data) and shown literally and whole, non-ASCII text unchanged; an empty locator leaves no empty part or dangling comma.",
+      "verified_by": "test",
+      "output": "html-summary"
+    },
+    {
+      "id": "AC-9",
+      "statement": "A reference record without `analysis`, `source_code` or `derived_from` renders byte-for-byte as before in both formats, and an `analysis`, `source_code` or `derived_from` value of an unexpected type renders as the escaped str() of the value, as before, without an error.",
+      "verified_by": "test"
+    },
+    {
+      "id": "AC-10",
+      "statement": "In the render-sample artifact, records R-0010 and R-0011 show the readable artifact form (paths `results/report.txt`, `analysis/run.R`, `src/tool.py`, their locators and 12-character hashes) and R-0010's `derived from` shows a plain record ID, with no Python dict or list syntax.",
+      "verified_by": "review",
+      "check_with_artifacts": [
+        "render-sample"
+      ],
+      "output": "markdown-summary"
+    },
+    {
+      "id": "AC-11",
+      "statement": "In the render-sample-summary artifact, records R-0010 and R-0011 show the same readable form as in AC-10.",
+      "verified_by": "review",
+      "check_with_artifacts": [
+        "render-sample-summary"
+      ],
+      "output": "html-summary"
+    },
+    {
+      "id": "AC-12",
+      "statement": "In the Markdown summary, an artifact given by an https `url` shows as a Markdown link labelled with the URL, produced as `_md_link` produces the record's own `url` field; an artifact `url` with another scheme (such as `javascript:x`) shows as escaped plain text with no link; an artifact `path` or `locator`, including one holding `https://example.org/x`, is never a link.",
+      "verified_by": "test",
+      "output": "markdown-summary"
+    },
+    {
+      "id": "AC-13",
+      "statement": "In the HTML summary, an artifact given by an https `url` shows as an `<a href>` labelled with the URL, produced as `_link` produces the record's own `url` field; an artifact `url` with another scheme shows as escaped plain text with no `<a>`; an artifact `path` or `locator` gets no `<a>`.",
+      "verified_by": "test",
+      "output": "html-summary"
+    }
+  ],
+  "edge_cases": [
+    "Analysis with a report only (no script).",
+    "A script with only a path, or with a locator but no sha256.",
+    "An artifact with a `url` instead of a `path`, both https and a non-http scheme.",
+    "An empty `derived_from` list renders no row.",
+    "A sha256 shorter than 12 characters (hand-edited ledger) is shown whole.",
+    "Locator text with a line break or a leading `-`/`1.` collapses to one escaped line in Markdown.",
+    "An artifact URL holding a line break or Markdown characters does not break the list item.",
+    "A path or locator holding a bare https URL stays plain, unlinked text in both formats."
+  ],
+  "affected_files": [
+    {
+      "path": "src/evidence_ledger_mcp/summary.py",
+      "change": "modified"
+    },
+    {
+      "path": "tests/test_summary.py",
+      "change": "modified"
+    },
+    {
+      "path": "tests/test_evidence_types.py",
+      "change": "modified"
+    },
+    {
+      "path": "docs/tools.md",
+      "change": "modified"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "change": "modified"
+    }
+  ],
+  "dependencies": [],
+  "risk": {
+    "level": "low",
+    "reason": "Only the displayed text of three fields in generated summaries changes; no stored data, format or interface. The existing assertion that the full hash appears in the HTML (tests/test_evidence_types.py) must be updated to the shortened form."
+  },
+  "size": "S",
+  "docs_to_update": [
+    "docs/tools.md",
+    "CHANGELOG.md"
+  ]
+}

@@ -8,7 +8,6 @@ Done work is in the [archive](docs/roadmap-archive.md). Each track below lists i
 
 ## Checks `track:checks`
 
-- #72 Make records that share a claim agree on `contestable` and `claim_type`.
 - #55 Check evidence ID comments and unsupported markers in the work.
 - #56 L1 source verification against Crossref/OpenAlex; it needs the network, so it comes after the offline checks.
 
@@ -16,7 +15,6 @@ Also planned, no issue yet: matching sources in a Zotero library in `resolve_lin
 
 ## Exports and reports `track:exports`
 
-- #52 A public export level that also drops justification, notes and person names.
 - #53 Markdown output for `summarize_ledger`.
 
 Also planned, no issue yet: PDF/LaTeX output for `embed_ledger` (filters for Pandoc/Quarto or LaTeX, without bundling the toolchain), and links to Zotero items in `relink_html`.
@@ -27,7 +25,6 @@ Also planned, no issue yet: PDF/LaTeX output for `embed_ledger` (filters for Pan
 
 ## Using the server `track:usability`
 
-- #71 Clear errors for fields where one of several alternatives is required.
 - #76 A command-line interface alongside the MCP server.
 
 ## Documentation `track:docs`

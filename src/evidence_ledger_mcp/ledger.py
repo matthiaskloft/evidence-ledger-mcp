@@ -19,7 +19,18 @@ from evidence_ledger_mcp.schema import header_errors, record_errors, schema_vers
 Record = dict[str, Any]
 EVIDENCE_FIELDS = ("locator", "quote", "quote_hash", "justification")
 # Fields every record of a claim shares.
-CLAIM_FIELDS = ("claim", "importance")
+CLAIM_FIELDS = (
+    "claim",
+    "importance",
+    "claim_type",
+    "contestable",
+    "contestable_reason",
+    "importance_reason",
+)
+# The fields whose disagreement validate_ledger reports with the field name; claim and
+# importance keep their older messages.
+_NAMED_FIELDS = CLAIM_FIELDS[2:]
+_FIX = "update_record, which copies it to every record of the claim"
 
 
 def evidence_fields(record: Record) -> tuple[str, ...]:
@@ -309,7 +320,11 @@ def _check(header: dict[str, Any], record: Record, others: list[Record]) -> None
             continue
         for field in CLAIM_FIELDS:
             if other.get(field) != record.get(field):
-                raise ValueError(f"{field} differs from {other.get('id')} on {record['claim_id']}")
+                raise ValueError(
+                    f"{field} differs from {other.get('id')} on {record['claim_id']}; every "
+                    f"record of a claim must agree on it: give this record the value of "
+                    f"{other.get('id')}, or change it for the whole claim with {_FIX}"
+                )
 
 
 def _related_paths(path: str, related: list[str] | None) -> Iterator[str]:
@@ -559,6 +574,7 @@ def validate_ledger(path: str, related: list[str] | None = None) -> list[str]:
     seen_ids: set[str] = set()
     importance: dict[str, set[str | None]] = {}
     claims: dict[str, set[str]] = {}
+    named: dict[str, dict[str, set[str | bool | None]]] = {f: {} for f in _NAMED_FIELDS}
     for number, line in enumerate(lines[1:], start=2):
         if not line.strip():
             continue
@@ -612,6 +628,11 @@ def validate_ledger(path: str, related: list[str] | None = None) -> list[str]:
             importance.setdefault(str(record["claim_id"]), set()).add(record.get("importance"))
         if "claim_id" in record and isinstance(record.get("claim"), str):
             claims.setdefault(str(record["claim_id"]), set()).add(record["claim"])
+        if "claim_id" in record:
+            for field in _NAMED_FIELDS:
+                # Invalid (unhashable) values are already reported by the schema check.
+                if isinstance(record.get(field), str | bool | None):
+                    named[field].setdefault(str(record["claim_id"]), set()).add(record.get(field))
     problems += [
         f"{claim}: records disagree on importance"
         for claim, levels in importance.items()
@@ -622,6 +643,13 @@ def validate_ledger(path: str, related: list[str] | None = None) -> list[str]:
         for claim, texts in claims.items()
         if len(texts) > 1
     ]
+    problems += [
+        f"{claim}: records disagree on {field}; set one value with {_FIX}"
+        for field in _NAMED_FIELDS
+        for claim, values in named[field].items()
+        if len(values) > 1
+    ]
+    own_named = {f: {k: len(v) for k, v in named[f].items()} for f in _NAMED_FIELDS}
     own_claims = {k: len(v) for k, v in claims.items()}
     own_importance = {k: len(v) for k, v in importance.items()}
     shared: set[str] = set()
@@ -641,11 +669,20 @@ def validate_ledger(path: str, related: list[str] | None = None) -> list[str]:
                 claims.setdefault(claim_id, set()).add(row["claim"])
             if isinstance(row.get("importance"), str | None):
                 importance.setdefault(claim_id, set()).add(row.get("importance"))
+            for field in _NAMED_FIELDS:
+                if isinstance(row.get(field), str | bool | None):
+                    named[field].setdefault(claim_id, set()).add(row.get(field))
     for claim in sorted(shared):
         if len(claims.get(claim, ())) > max(1, own_claims.get(claim, 0)):
             problems.append(f"{claim}: records disagree on claim text across related ledgers")
         if len(importance.get(claim, ())) > max(1, own_importance.get(claim, 0)):
             problems.append(f"{claim}: records disagree on importance across related ledgers")
+        problems += [
+            f"{claim}: records disagree on {field} across related ledgers; set one value "
+            f"with {_FIX}"
+            for field in _NAMED_FIELDS
+            if len(named[field].get(claim, ())) > max(1, own_named[field].get(claim, 0))
+        ]
     return problems + dependency_problems(dependency_records)
 
 

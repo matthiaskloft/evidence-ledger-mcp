@@ -14,6 +14,10 @@ This repository owns the MCP server. The canonical evidence ledger schema is mai
 
 - Resolve every review conversation on a pull request once it is addressed (fixed, or answered with why not); auto-merge waits until all conversations are resolved.
 
+## Factory specs
+
+`specs/` holds the task specs the software factory (`matthiaskloft/software-factory`) wrote and the maintainer approved, one folder per issue (`specs/<issue>-<slug>/task.json`). An approved spec is never edited or deleted: a changed requirement is a new spec that names the one it supersedes. Read a spec as the agreed scope of its pull request.
+
 ## Roadmap
 
 `ROADMAP.md` lists open issues in tracks: each `track:<name>` label has a section, and every open issue with a track label is listed in it, in priority order, with a one-line reason. Do not copy issue status into it. The `Roadmap` workflow checks it against the issues with the roadmap action from `matthiaskloft/factory-tools`; running that check with `--fix` from a factory-tools checkout (`--root <this repo> --repo matthiaskloft/evidence-ledger-mcp`) moves closed issues to `docs/roadmap-archive.md` and adds missing ones. Ordering and new tracks are the maintainer's call.

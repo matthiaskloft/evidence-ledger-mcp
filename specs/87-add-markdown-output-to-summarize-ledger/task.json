@@ -1,0 +1,480 @@
+{
+  "$schema": "https://raw.githubusercontent.com/matthiaskloft/factory-tools/main/schemas/task/0.3.0.json",
+  "schema_version": "0.3.0",
+  "kind": "task",
+  "repo": "matthiaskloft/evidence-ledger-mcp",
+  "issue": 87,
+  "title": "Add Markdown output to summarize_ledger",
+  "problem": "`summarize_ledger` writes only an HTML summary, so a summary cannot go straight into Markdown docs (GitHub, Quarto, MkDocs). An earlier attempt wrote Markdown that renderers showed differently from the ledger text. One bug remained: when an anchor's prefix or suffix touches the anchor with no space or punctuation between them, the reader sees literal asterisks (`**line *two***after`) instead of bold text. A Markdown summary must show every ledger value literally and carry the same information as the HTML summary.",
+  "non_goals": [
+    "No change to the HTML summary's output.",
+    "No Markdown output for other tools (export_ledger, embed_ledger, relink_html and the rest).",
+    "No contents list and no JSON data block in the Markdown summary, so relink_html does not read Markdown summaries.",
+    "No new tool: Markdown is an option of summarize_ledger."
+  ],
+  "decisions": [
+    {
+      "id": "D-1",
+      "point": "How a caller asks for Markdown, and what the result reports.",
+      "kind": "needs_human",
+      "why_it_matters": "Fixes the public MCP and Python signature and the result shape.",
+      "options": [
+        "A `format` argument with Literal[\"html\", \"markdown\"], default `html`; the result gains a `format` field",
+        "A separate tool for Markdown"
+      ],
+      "recommendation": "A `format` argument with Literal[\"html\", \"markdown\"], default `html`; the result gains a `format` field",
+      "chosen": "A `format` argument with Literal[\"html\", \"markdown\"], default `html`; the result gains a `format` field",
+      "source": "issue",
+      "issue_sentence": "a `format` argument with `Literal[\"html\", \"markdown\"]`, default `html`, and the result gains a `format` field;",
+      "affects": [
+        "summarize_ledger (MCP tool)",
+        "evidence_ledger_mcp.summary.summarize_ledger",
+        "AC-1",
+        "AC-2",
+        "AC-12"
+      ]
+    },
+    {
+      "id": "D-2",
+      "point": "Where the Markdown goes.",
+      "kind": "needs_human",
+      "why_it_matters": "Decides whether quote text can reach the agent's context through the result.",
+      "options": [
+        "Written to the new file `out`, never overwriting; the result carries no text",
+        "Returned as text in the result"
+      ],
+      "recommendation": "Written to the new file `out`, never overwriting; the result carries no text",
+      "chosen": "Written to the new file `out`, never overwriting; the result carries no text",
+      "source": "issue",
+      "issue_sentence": "the Markdown is written to the new file `out`, never overwriting, and the result carries no text;",
+      "affects": [
+        "AC-2",
+        "AC-11"
+      ]
+    },
+    {
+      "id": "D-3",
+      "point": "Structure of the Markdown summary.",
+      "kind": "needs_human",
+      "why_it_matters": "Decides what a reader sees and what the parity test compares.",
+      "options": [
+        "Same structure as the HTML: H1 title, header metadata as a list, one H2 per claim, one H3 per record, no data block or contents list",
+        "A different layout"
+      ],
+      "recommendation": "Same structure as the HTML: H1 title, header metadata as a list, one H2 per claim, one H3 per record, no data block or contents list",
+      "chosen": "Same structure as the HTML: H1 title, header metadata as a list, one H2 per claim, one H3 per record, no data block or contents list",
+      "source": "issue",
+      "issue_sentence": "same structure as the HTML: H1 title, header metadata as a list, one H2 per claim, one H3 per record, no data block or contents list;",
+      "affects": [
+        "AC-3",
+        "AC-4"
+      ]
+    },
+    {
+      "id": "D-4",
+      "point": "How ledger text is made literal in Markdown: backslash-escape Markdown-significant characters (including `~`), keep `> ` on every blockquote line, link only http/https URLs and DOIs, escape a numbered line start as `1\\.`, turn newlines in heading and list text into spaces, and backslash prose lines starting with `-`, `+`, `=`, `---` or a number.",
+      "kind": "needs_human",
+      "why_it_matters": "Decides whether hostile ledger text can turn into markup, links or HTML.",
+      "options": [
+        "Backslash escaping and line-start rules as stated in the point",
+        "HTML-escape into raw HTML blocks"
+      ],
+      "recommendation": "Backslash escaping and line-start rules as stated in the point",
+      "chosen": "Backslash escaping and line-start rules as stated in the point",
+      "source": "issue",
+      "issue_sentence": "backslash-escape Markdown-significant characters, keep `> ` on every line of a blockquote, and link only http/https URLs and DOIs. A numbered line start is escaped as `1\\.`;",
+      "affects": [
+        "AC-5",
+        "AC-6",
+        "AC-7",
+        "AC-8"
+      ]
+    },
+    {
+      "id": "D-5",
+      "point": "Test dependency and Markdown dialect.",
+      "kind": "needs_human",
+      "why_it_matters": "Adds a dependency and fixes the dialect the output is checked against.",
+      "options": [
+        "markdown-it-py with linkify in the `test` extra; GFM via `gfm-like` with linkify; tests check parsed tokens",
+        "No parser; string checks only"
+      ],
+      "recommendation": "markdown-it-py with linkify in the `test` extra; GFM via `gfm-like` with linkify; tests check parsed tokens",
+      "chosen": "markdown-it-py with linkify in the `test` extra; GFM via `gfm-like` with linkify; tests check parsed tokens",
+      "source": "issue",
+      "issue_sentence": "`markdown-it-py` with the linkify extra goes in the `test` extra, and tests check the parsed tokens.",
+      "affects": [
+        "AC-3",
+        "AC-4",
+        "AC-5",
+        "AC-6",
+        "AC-7",
+        "AC-8",
+        "AC-9"
+      ]
+    },
+    {
+      "id": "D-6",
+      "point": "How a bold span (the anchor's exact text, and the quote focus, which the HTML marks the same way) stays bold when the text around it touches it with no space or punctuation.",
+      "kind": "needs_human",
+      "why_it_matters": "With `**`, CommonMark flanking rules leave literal asterisks when escaped punctuation meets a letter at the boundary. The chosen way decides what GitHub shows and whether the text a reader copies changes.",
+      "options": [
+        "Always wrap the bold span in raw `<strong>…</strong>` (GitHub allows it); the escaped text inside is still parsed",
+        "Use `**`, and raw `<strong>` only when a boundary touches",
+        "Use `**` with a zero-width space at a touching boundary (changes copied text)"
+      ],
+      "recommendation": "Always wrap the bold span in raw `<strong>…</strong>` (GitHub allows it); the escaped text inside is still parsed",
+      "affects": [
+        "AC-9",
+        "AC-10",
+        "AC-15"
+      ]
+    },
+    {
+      "id": "D-7",
+      "point": "Where the Markdown renderer lives and what it is called.",
+      "kind": "decided",
+      "choice": "A private helper `_render_markdown(header, records, level) -> str` in `summary.py`, with small private helpers beside it; `summarize_ledger` picks it or `render` by `format`.",
+      "reason": "The issue says the renderer is a private helper in `summary.py`; the private names are internal.",
+      "affects": []
+    },
+    {
+      "id": "D-8",
+      "point": "How literal display is compared in tests.",
+      "kind": "decided",
+      "choice": "Tests compare the text shown by the rendered GFM with the ledger value after collapsing runs of whitespace to one space.",
+      "reason": "The HTML summary also collapses line breaks (no pre-wrap), and the issue turns newlines in headings and lists into spaces, so the same information is shown either way.",
+      "affects": [
+        "AC-4",
+        "AC-5"
+      ]
+    },
+    {
+      "id": "D-9",
+      "point": "Agent-output standard points for the result and the error.",
+      "kind": "decided",
+      "choice": "The result keeps the same keys as before plus `format`; the invalid-format error names `format` and its allowed values and echoes no ledger content.",
+      "reason": "standards/outputs/agent.md",
+      "affects": [
+        "AC-2",
+        "AC-11",
+        "AC-12"
+      ]
+    },
+    {
+      "id": "D-10",
+      "point": "Published-output standard point for the docs.",
+      "kind": "decided",
+      "choice": "The docs describe the argument and the Markdown file; no new sample output is committed, so the publication check runs on the changed docs only.",
+      "reason": "standards/outputs/published.md",
+      "affects": [
+        "AC-14"
+      ]
+    },
+    {
+      "id": "D-11",
+      "point": "Default criteria of standards/outputs/human_rendered.md and standards/outputs/own_tool.md for the html-summary output (renderer, hostile samples, window widths and colour schemes, real output passed to relink_html).",
+      "kind": "decided",
+      "choice": "No new criteria beyond AC-1: the HTML summary must stay byte for byte as before, so its rendering in browsers and its reading by relink_html are unchanged and stay covered by the existing tests.",
+      "reason": "standards/outputs/human_rendered.md and standards/outputs/own_tool.md; an output that does not change cannot regress on any of their points, and AC-1 checks it does not change.",
+      "affects": [
+        "AC-1"
+      ]
+    },
+    {
+      "id": "D-12",
+      "point": "Window-width (375 px and 1600 px), colour-scheme (light and dark) and control-role points of standards/outputs/human_rendered.md for the markdown-summary output.",
+      "kind": "decided",
+      "choice": "No width or colour-scheme criterion: the file holds no layout, styles or colours, and GitHub (or another Markdown host) does the layout and theme. Controls are only links, covered by AC-7 and AC-8; the renderer and hostile samples are covered by AC-3 to AC-9, and the look by AC-15.",
+      "reason": "standards/outputs/human_rendered.md; plain Markdown carries nothing that could clip or scroll sideways or break a colour scheme.",
+      "affects": [
+        "AC-7",
+        "AC-8",
+        "AC-15"
+      ]
+    },
+    {
+      "id": "D-13",
+      "point": "The 'statements in docs match a run' point of standards/outputs/published.md for the docs output.",
+      "kind": "decided",
+      "choice": "No criterion that runs a documented example: the doc changes describe the argument, its values and the written file, and include no example output. The behaviour they describe is checked by AC-2, AC-3 and AC-12.",
+      "reason": "standards/outputs/published.md; with no example output in the docs there is no run to compare, and the described behaviour is already tested.",
+      "affects": [
+        "AC-14"
+      ]
+    }
+  ],
+  "interface": [
+    {
+      "kind": "mcp_tool",
+      "name": "summarize_ledger (MCP tool)",
+      "signature": "summarize_ledger(path: str, out: str, level: Literal[\"full\",\"masked\",\"locator\"] = \"full\", include_withdrawn: bool = False, format: Literal[\"html\",\"markdown\"] = \"html\") -> {\"path\", \"level\", \"records\", \"claims\", \"format\"}; the docstring says what `markdown` writes.",
+      "change": "changed"
+    },
+    {
+      "kind": "function",
+      "name": "evidence_ledger_mcp.summary.summarize_ledger",
+      "signature": "summarize_ledger(path: str, out: str, level: str = \"full\", include_withdrawn: bool = False, format: str = \"html\") -> dict[str, Any]; raises ValueError naming `format` and `html, markdown` for any other value, before writing anything; result gains \"format\".",
+      "change": "changed"
+    }
+  ],
+  "change_level": {
+    "rung": 6,
+    "justification": "A test dependency (markdown-it-py with linkify) is added; the code change itself is an optional parameter plus private helpers (rung 3)."
+  },
+  "acceptance_criteria": [
+    {
+      "id": "AC-1",
+      "statement": "Without `format`, and with `format=\"html\"`, the file summarize_ledger writes is byte for byte equal to the file written before this change for the same ledger (checked against a fixed expected file or the unchanged `render` output in a test).",
+      "verified_by": "test",
+      "output": "html-summary"
+    },
+    {
+      "id": "AC-2",
+      "statement": "The result of summarize_ledger has the keys path, level, records, claims and format, `format` equals the requested format, and with `format=\"markdown\"` no result value contains ledger text such as a quote or claim.",
+      "verified_by": "test",
+      "output": "tool-result"
+    },
+    {
+      "id": "AC-3",
+      "statement": "Parsed with markdown-it-py `gfm-like` with linkify, the Markdown summary has exactly one H1 (the title), the header metadata as a bullet list, one H2 per claim and one H3 per record, in the HTML summary's order, and contains no contents list and no data block.",
+      "verified_by": "test",
+      "needs": [
+        {
+          "kind": "test_dependency",
+          "name": "markdown-it-py",
+          "detail": "Parses the Markdown as GFM."
+        }
+      ],
+      "output": "markdown-summary"
+    },
+    {
+      "id": "AC-4",
+      "statement": "For the same ledger, the rendered Markdown summary shows the same claims, record ids, keys, field labels (Why, Note, In the work, source, locator, evidence type, added by and the rest) and field texts as the HTML summary, at each of the levels full, masked and locator.",
+      "verified_by": "test",
+      "needs": [
+        {
+          "kind": "test_dependency",
+          "name": "markdown-it-py",
+          "detail": "Renders the Markdown for comparison."
+        }
+      ],
+      "output": "markdown-summary"
+    },
+    {
+      "id": "AC-5",
+      "statement": "Ledger text containing Markdown markup characters (`* _ ` [ ] # | \\\\ ~ ~~`), `<b>` and `<!-- -->` HTML, GFM table rows, line starts (`- `, `+ `, `= `, `---`, `1. `, `> `, `#`), `javascript:` URLs, `@mention`, non-ASCII text, an empty value and a value over 2000 characters renders as that literal text in the rendered GFM: no emphasis, strike, table, list, heading, blockquote, raw HTML or link element arises from it.",
+      "verified_by": "test",
+      "needs": [
+        {
+          "kind": "test_dependency",
+          "name": "markdown-it-py",
+          "detail": "Checks the parsed tokens for elements that should not appear."
+        }
+      ],
+      "output": "markdown-summary"
+    },
+    {
+      "id": "AC-6",
+      "statement": "A multi-line quote stays one blockquote in the rendered GFM: every line of it is inside the same blockquote, and none of its lines starts a new block.",
+      "verified_by": "test",
+      "needs": [
+        {
+          "kind": "test_dependency",
+          "name": "markdown-it-py",
+          "detail": "Checks the token structure."
+        }
+      ],
+      "output": "markdown-summary"
+    },
+    {
+      "id": "AC-7",
+      "statement": "Record `url` values with http or https and DOIs (as https://doi.org/<doi>) are links in the rendered GFM; a `javascript:` or other-scheme url is shown as plain text with no link.",
+      "verified_by": "test",
+      "needs": [
+        {
+          "kind": "test_dependency",
+          "name": "markdown-it-py",
+          "detail": "Checks link tokens."
+        }
+      ],
+      "output": "markdown-summary"
+    },
+    {
+      "id": "AC-8",
+      "statement": "A bare http(s) URL inside ledger prose renders as GFM with linkify shows it (an autolink), and its visible text equals the URL.",
+      "verified_by": "test",
+      "needs": [
+        {
+          "kind": "test_dependency",
+          "name": "markdown-it-py",
+          "detail": "Linkify extra required."
+        }
+      ],
+      "output": "markdown-summary"
+    },
+    {
+      "id": "AC-9",
+      "statement": "An anchor whose exact text is shown bold stays bold in the rendered GFM when its prefix or suffix touches it with no space or punctuation, including exact text that starts or ends with markup characters (e.g. prefix `prefix`, exact `**exact**`, suffix `suffix`): the exact text appears literally inside a `<strong>` element and the rendered text contains no `*` that is not in the ledger text.",
+      "verified_by": "test",
+      "needs": [
+        {
+          "kind": "test_dependency",
+          "name": "markdown-it-py",
+          "detail": "Renders the anchor paragraph."
+        }
+      ],
+      "output": "markdown-summary"
+    },
+    {
+      "id": "AC-10",
+      "statement": "`uv run python tools/render_sample.py --out-dir <a temporary directory>` exits 0 on the change.",
+      "verified_by": "command",
+      "command": "uv run python tools/render_sample.py --out-dir \"$TMPDIR/render-sample\"",
+      "output": "markdown-summary"
+    },
+    {
+      "id": "AC-11",
+      "statement": "With `format=\"markdown\"` and an existing file at `out`, summarize_ledger fails and leaves that file unchanged.",
+      "verified_by": "test",
+      "output": "tool-result"
+    },
+    {
+      "id": "AC-12",
+      "statement": "Called over the real MCP stdio protocol with `format=\"pdf\"`, summarize_ledger returns an error whose text names `format` and both allowed values `html` and `markdown`, contains no ledger content, and no file is written at `out`.",
+      "verified_by": "test",
+      "output": "tool-result"
+    },
+    {
+      "id": "AC-13",
+      "statement": "A Markdown summary written over the real MCP stdio protocol is a file whose parsed GFM has the H1 title and one H2 per claim.",
+      "verified_by": "test",
+      "needs": [
+        {
+          "kind": "test_dependency",
+          "name": "markdown-it-py",
+          "detail": "Parses the written file."
+        }
+      ],
+      "output": "markdown-summary"
+    },
+    {
+      "id": "AC-14",
+      "statement": "README.md, docs/tools.md, CHANGELOG.md (Unreleased) and the tool docstring describe the `format` argument and the Markdown file, and `uv run python tools/check_public.py` passes.",
+      "verified_by": "command",
+      "command": "uv run python tools/check_public.py",
+      "output": "docs"
+    },
+    {
+      "id": "AC-15",
+      "statement": "The render-sample.html that tools/render_sample.py writes, opened in a browser, shows no literal `**` from bold the summary meant to show.",
+      "verified_by": "review",
+      "needs": [
+        {
+          "kind": "maintainer",
+          "detail": "The maintainer looks at the posted render-sample.html for stray asterisks."
+        },
+        {
+          "kind": "browser",
+          "detail": "The sample page is viewed in a browser."
+        }
+      ],
+      "output": "markdown-summary"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "markdown-summary",
+      "consumed_by": [
+        "human_rendered"
+      ],
+      "detail": "The Markdown file at `out`, read through GitHub's Markdown (GFM), checked with markdown-it-py `gfm-like` with linkify."
+    },
+    {
+      "name": "html-summary",
+      "consumed_by": [
+        "human_rendered",
+        "own_tool"
+      ],
+      "detail": "The unchanged HTML summary in a browser, and read by relink_html."
+    },
+    {
+      "name": "tool-result",
+      "consumed_by": [
+        "agent"
+      ],
+      "detail": "The summarize_ledger result and errors over MCP."
+    },
+    {
+      "name": "docs",
+      "consumed_by": [
+        "published"
+      ],
+      "detail": "README.md, docs/tools.md and CHANGELOG.md on GitHub."
+    }
+  ],
+  "edge_cases": [
+    "Anchor with only a marker, or with exact text and no prefix or suffix.",
+    "Anchor exact or quote focus that is empty, starts or ends with whitespace, or contains `*`, `_`, `<` or `</strong>`.",
+    "Quote focus that occurs twice in the quote (not marked, as in HTML).",
+    "Ledger header without work, title or description; claim ids or keys with markup characters.",
+    "Text with Windows line endings or a trailing newline inside a blockquote or a prose field.",
+    "masked and locator levels, and withdrawn records with include_withdrawn.",
+    "`out` equal to the ledger path is refused for Markdown as for HTML."
+  ],
+  "affected_files": [
+    {
+      "path": "src/evidence_ledger_mcp/summary.py",
+      "change": "modified"
+    },
+    {
+      "path": "src/evidence_ledger_mcp/server.py",
+      "change": "modified"
+    },
+    {
+      "path": "tests/test_summary.py",
+      "change": "modified"
+    },
+    {
+      "path": "tests/test_summary_tracer.py",
+      "change": "modified"
+    },
+    {
+      "path": "pyproject.toml",
+      "change": "modified"
+    },
+    {
+      "path": "uv.lock",
+      "change": "modified"
+    },
+    {
+      "path": "README.md",
+      "change": "modified"
+    },
+    {
+      "path": "docs/tools.md",
+      "change": "modified"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "change": "modified"
+    }
+  ],
+  "dependencies": [
+    {
+      "name": "markdown-it-py",
+      "change": "add",
+      "version": "[linkify]>=3 (test extra only)"
+    }
+  ],
+  "risk": {
+    "level": "med",
+    "reason": "A changed public tool signature and result; an escaping mistake would show ledger text as markup or links to readers, and a slip could change the HTML output others rely on."
+  },
+  "size": "M",
+  "docs_to_update": [
+    "README.md",
+    "docs/tools.md",
+    "CHANGELOG.md"
+  ]
+}

@@ -6,6 +6,8 @@ Changes to the MCP server package `evidence-ledger-mcp`. Schema changes are rele
 
 ### Changed
 
+- Schema errors for a "one of these fields" rule name the alternatives, for example `anchor: needs one of marker, exact` and `<record>: needs one of doi, isbn, url, no_identifier_reason`, instead of echoing the instance. The `add_record` description lists the fields the caller must supply.
+
 - Records of one claim must agree on all claim-level fields, not only `claim` and `importance`: also `claim_type`, `contestable`, `contestable_reason` and `importance_reason`. `add_record`, `move_record` and `update_record(s)` refuse a disagreeing record (the error names the fix), `update_record(s)` copy a change of these fields to the claim's other records, and `validate_ledger` reports `C-xxxx: records disagree on <field>` (with `across related ledgers` for related ledgers). Existing ledgers whose records of a claim differ in these fields now fail validation (#72).
 
 - `summarize_ledger` shows `analysis`, `source_code` and `derived_from` readably in the HTML and Markdown summaries: artifacts as `path or url, locator, sha256 <first 12 characters>` and record IDs as a list, instead of Python dicts and lists (#92).

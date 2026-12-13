@@ -9,7 +9,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
 
 MAX_EXCERPT_WORDS = 25
 
@@ -38,11 +38,23 @@ def load_link_map_schema() -> dict[str, Any]:
     return schema
 
 
+def _format_error(error: ValidationError, root: str) -> str:
+    """Format one violation; an `anyOf` of plain `required` lists names its alternatives."""
+    path = "/".join(map(str, error.absolute_path)) or root
+    branches = error.validator_value if error.validator == "anyOf" else None
+    if isinstance(branches, list) and all(
+        isinstance(b, dict) and list(b) == ["required"] for b in branches
+    ):
+        names = ", ".join(name for b in branches for name in b["required"])
+        return f"{path}: needs one of {names}"
+    return f"{path}: {error.message}"
+
+
 def link_map_errors(data: Any) -> list[str]:
     """Return one message per violation of the link map schema, empty if valid."""
     validator = Draft202012Validator(load_link_map_schema())
     return [
-        f"{'/'.join(map(str, error.absolute_path)) or '<map>'}: {error.message}"
+        _format_error(error, "<map>")
         for error in sorted(validator.iter_errors(data), key=lambda e: list(e.absolute_path))
     ]
 
@@ -60,7 +72,7 @@ def header_errors(header: dict[str, Any]) -> list[str]:
     schema = {"$ref": "#/$defs/header", "$defs": load_schema()["$defs"]}
     validator = Draft202012Validator(schema)
     return [
-        f"{'/'.join(map(str, error.absolute_path)) or '<header>'}: {error.message}"
+        _format_error(error, "<header>")
         for error in sorted(validator.iter_errors(header), key=lambda e: list(e.absolute_path))
     ]
 
@@ -69,7 +81,7 @@ def record_errors(record: dict[str, Any]) -> list[str]:
     """Return one message per schema violation, empty if the record is valid."""
     validator = Draft202012Validator(load_schema())
     errors = [
-        f"{'/'.join(map(str, error.absolute_path)) or '<record>'}: {error.message}"
+        _format_error(error, "<record>")
         for error in sorted(validator.iter_errors(record), key=lambda e: list(e.absolute_path))
     ]
 

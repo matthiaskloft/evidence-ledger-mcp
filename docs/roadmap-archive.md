@@ -62,3 +62,9 @@ A recipient can then rebuild the links in an export without the author's files.
 Status: links to PDFs in a folder are implemented in `relink_html`, which writes a private copy of a summary or embedded HTML; Zotero items are still planned.
 
 - Links from each record to the source in the reader's own library (a Zotero item or a local PDF, opened at the page of the passage), read from the local link file (see 0.5). Without it, exports link to the DOI or URL.
+
+## 2026-12
+
+- #72 Make records that share a claim agree on `contestable` and `claim_type`. (track:checks)
+- #52 A public export level that also drops justification, notes and person names. (track:exports, not planned)
+- #71 Clear errors for fields where one of several alternatives is required. (track:usability)

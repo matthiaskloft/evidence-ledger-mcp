@@ -244,6 +244,14 @@ def test_legacy_hash_is_checked(path: str) -> None:
     assert any("quote_hash" in e for e in ledger.validate_ledger(path))
 
 
+# GH-96 AC-4
+def test_boundary_focus_error_says_whole_tokens_and_writes_nothing(path: str) -> None:
+    before = Path(path).read_bytes()
+    with pytest.raises(ValueError, match="whole whitespace-separated tokens"):
+        add(path, quote_focus="cit")
+    assert Path(path).read_bytes() == before
+
+
 @pytest.mark.parametrize("focus", ["missing", "cit", " citations", " ", "Ledger Ledger"])
 def test_bad_focus_writes_nothing(path: str, focus: str) -> None:
     before = Path(path).read_bytes()

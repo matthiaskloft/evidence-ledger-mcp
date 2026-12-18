@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 from jsonschema import Draft202012Validator
 
 from evidence_ledger_mcp.schema import load_schema, record_errors, schema_version
@@ -98,6 +99,42 @@ def test_tools_wrap_the_schema_module() -> None:
 
 def test_focus_requires_quote() -> None:
     assert any("quote" in error for error in record_errors({**RECORD, "quote_focus": "phrase"}))
+
+
+BOUNDARY_ERROR = (
+    "quote_focus: must cover whole whitespace-separated tokens of quote; "
+    "include adjacent punctuation such as '(' or '.'"
+)
+
+
+# GH-96 AC-1
+def test_focus_boundary_error_names_whole_tokens() -> None:
+    record = {
+        **RECORD,
+        "quote": "The method finds the error, not its source.",
+        "quote_focus": "not its source",
+    }
+    errors = record_errors(record)
+    assert [e for e in errors if "quote_focus" in e] == [BOUNDARY_ERROR]
+    assert not any("word boundaries" in e for e in errors)
+
+
+# GH-96 AC-3
+@pytest.mark.parametrize(
+    ("quote", "focus", "accepted"),
+    [
+        ("The method finds the error, not its source.", "not its source", False),
+        ("The sample grew (8.0% per year).", "8.0%", False),
+        ("The method finds the error, not its source.", "not its source.", True),
+        ("It is not its source in the data.", "not its source", True),
+        ("A focus", "A", True),
+        ("A focus", "focus", True),
+        ("citations", "cit", False),
+    ],
+)
+def test_focus_acceptance_is_unchanged(quote: str, focus: str, accepted: bool) -> None:
+    errors = record_errors({**RECORD, "quote": quote, "quote_focus": focus})
+    assert (not any("quote_focus" in e for e in errors)) is accepted
 
 
 def test_vendored_schema_matches_pin() -> None:

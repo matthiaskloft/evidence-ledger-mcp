@@ -113,6 +113,28 @@ def test_ledger_lifecycle_over_stdio(tmp_path: Path) -> None:
     anyio.run(lifecycle, tmp_path / "ledger.jsonl")
 
 
+async def focus_error_over_stdio() -> None:
+    params = StdioServerParameters(command=sys.executable, args=["-m", "evidence_ledger_mcp"])
+    quote = "The sample grew (8.0% per year) and then fell."
+    async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+        await session.initialize()
+        errors = await call(
+            session, "validate_record", record={**RECORD, "quote": quote, "quote_focus": "8.0%"}
+        )
+    focus_errors = [e for e in errors if e.startswith("quote_focus")]
+    assert focus_errors == [
+        "quote_focus: must cover whole whitespace-separated tokens of quote; "
+        "include adjacent punctuation such as '(' or '.'"
+    ]
+    assert "8.0%" not in focus_errors[0]
+    assert "sample" not in focus_errors[0]
+
+
+# GH-96 AC-2
+def test_focus_boundary_error_reaches_the_agent_over_stdio() -> None:
+    anyio.run(focus_error_over_stdio)
+
+
 def test_server_instructions_point_to_bug_report_and_require_review_before_filing() -> None:
     from evidence_ledger_mcp.server import mcp
 

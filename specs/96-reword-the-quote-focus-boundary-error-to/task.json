@@ -1,0 +1,150 @@
+{
+  "$schema": "https://raw.githubusercontent.com/matthiaskloft/factory-tools/main/schemas/task/0.5.0.json",
+  "schema_version": "0.5.0",
+  "kind": "task",
+  "repo": "matthiaskloft/evidence-ledger-mcp",
+  "issue": 96,
+  "title": "Reword the quote_focus boundary error to say whole whitespace-separated tokens",
+  "problem": "When a record's `quote_focus` does not start and end at whitespace or at the ends of `quote`, `add_record`, `validate_record` and the other record checks refuse it with `quote_focus: must start and end at word boundaries`. The check counts punctuation as part of a word. For example, `not its source` in `The method finds the error, not its source.` is refused, and so is `8.0%` in `(8.0% per year)`. The words \"word boundaries\" suggest that such a focus should pass. An agent or user reading the error cannot tell what to change. The check is intended (the schema says the focus covers whole whitespace-delimited words), so the error text is what is wrong.",
+  "non_goals": [
+    "Treating punctuation as a word boundary, or changing which focus values are accepted. This would be a schema-level change, coordinated in the schema repository.",
+    "Editing the vendored schema files under `schema/` (schema JSON, its changelog, UPSTREAM.json).",
+    "Changing the other quote_focus errors (`must occur exactly once in quote`, `must contain at most 25 words`)."
+  ],
+  "decisions": [
+    {
+      "id": "D-1",
+      "point": "The maintainer asked to update the field description in `docs/fields.md` to match. That file is not in this repository. The quote_focus field description here lives only in the vendored `schema/evidence-ledger.schema.json`, and AGENTS.md forbids editing it directly (the test checks its hash against UPSTREAM.json). Where should the description change happen?",
+      "kind": "needs_human",
+      "why_it_matters": "It decides whether this pull request touches any field description at all. Editing the vendored schema would break the pinned-hash test and the schema ownership rule.",
+      "options": [
+        "Out of scope here: this PR changes only the server's error text and server-side docs; the field description is updated in the schema repository (separate issue there)",
+        "Edit the description in the vendored schema here and re-pin UPSTREAM.json hashes",
+        "Add a server-side note on quote_focus to README.md's field table instead"
+      ],
+      "recommendation": "Out of scope here: this PR changes only the server's error text and server-side docs; the field description is updated in the schema repository (separate issue there)",
+      "affects": [
+        "AC-5"
+      ]
+    },
+    {
+      "id": "D-2",
+      "point": "Exact wording of the new error",
+      "kind": "decided",
+      "affects": [
+        "AC-1",
+        "AC-2"
+      ],
+      "choice": "The message raised by focus_span is `must cover whole whitespace-separated tokens of quote; include adjacent punctuation such as '(' or '.'`. Records report it as `quote_focus: must cover whole whitespace-separated tokens of quote; include adjacent punctuation such as '(' or '.'`.",
+      "reason": "This is the issue's suggested wording, which the maintainer's comment adopts: it says the focus must cover whole whitespace-separated tokens of quote and suggests including adjacent punctuation."
+    },
+    {
+      "id": "D-3",
+      "point": "Hostile-data and recipe points of the agent output standard",
+      "kind": "decided",
+      "affects": [],
+      "choice": "No hostile-data sample criterion. The only agent-facing criteria are the error text, its echoing no stored content, and its naming the fix.",
+      "reason": "standards/outputs/agent.md: the message is a constant string that does not include any record value, so hostile input cannot change what the agent receives. No tool description or recipe changes."
+    },
+    {
+      "id": "D-4",
+      "point": "Default points of the human-rendered output standard for the focus error (renderer and dialect, how data text is shown, hostile samples in the renderer, maintainer look)",
+      "kind": "decided",
+      "affects": [
+        "AC-1"
+      ],
+      "choice": "No renderer, hostile-sample or maintainer-look criterion for focus-error. The change example in AC-1 shows the exact plain text a person reads.",
+      "reason": "standards/outputs/human_rendered.md: the error is a constant plain-text string that holds no ledger data. The MCP client shows it verbatim as part of the tool result, so no renderer interprets data and there is no layout to look at."
+    }
+  ],
+  "interface": [
+    {
+      "kind": "other",
+      "name": "quote_focus boundary error",
+      "signature": "Record-check error string returned by validate_record and validate_ledger, and raised as ValueError by add_record and update_record(s): was `quote_focus: must start and end at word boundaries`; now `quote_focus: must cover whole whitespace-separated tokens of quote; include adjacent punctuation such as '(' or '.'`. Which focus values are accepted does not change.",
+      "change": "changed"
+    }
+  ],
+  "change_level": {
+    "rung": 1,
+    "justification": "Only the message string in the body of the existing `focus_span` changes (plus its docstring, tests and docs); no new function or parameter is needed."
+  },
+  "outputs": [
+    {
+      "name": "focus-error",
+      "consumed_by": [
+        "agent",
+        "human_rendered"
+      ],
+      "detail": "The error string an agent gets from validate_record/add_record through MCP, and that a person sees verbatim as plain text in the tool result in a terminal or MCP client."
+    }
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC-1",
+      "statement": "record_errors for the issue's reproduction record (quote `The method finds the error, not its source.`, quote_focus `not its source`) returns exactly one quote_focus error, `quote_focus: must cover whole whitespace-separated tokens of quote; include adjacent punctuation such as '(' or '.'`. The text `word boundaries` appears in no error.",
+      "verified_by": "test",
+      "output": "focus-error",
+      "check_with_example": "validate the issue's record with quote_focus 'not its source' and with '8.0%' in '(8.0% per year)'; print the errors showing the new wording"
+    },
+    {
+      "id": "AC-2",
+      "statement": "Through the real MCP protocol (a ClientSession calling the validate_record tool over stdio, as the tracer tests in tests/test_tracer.py do), an agent receives the new message for quote `The sample grew (8.0% per year) and then fell.` with focus `8.0%`. The message contains no text from the quote or focus.",
+      "verified_by": "test",
+      "output": "focus-error"
+    },
+    {
+      "id": "AC-3",
+      "statement": "Acceptance is unchanged for all four cases in the issue's table. `not its source` in `The method finds the error, not its source.` is refused, and so is `8.0%` in `(8.0% per year)`. `not its source.` is accepted, and so is `not its source` in `... not its source in the data.`.",
+      "verified_by": "test"
+    },
+    {
+      "id": "AC-4",
+      "statement": "add_record with a focus refused for its boundaries raises a ValueError whose message contains `whole whitespace-separated tokens`. The ledger file is unchanged.",
+      "verified_by": "test",
+      "output": "focus-error"
+    },
+    {
+      "id": "AC-5",
+      "statement": "No file in this repository outside the vendored `schema/` directory and CHANGELOG.md history still describes the focus error as `word boundaries`. The `focus_span` docstring and the CHANGELOG Unreleased section describe the check as whole whitespace-separated tokens. The vendored `schema/` files are byte-identical to before (the UPSTREAM.json hash test passes).",
+      "verified_by": "review"
+    }
+  ],
+  "edge_cases": [
+    "A focus that starts or ends with whitespace itself (for example ` citations`) still gets the boundary error, now with the new wording.",
+    "A focus matching mid-word (for example `cit` in `citations`) gets the new boundary error.",
+    "A focus that is missing or occurs twice still gets `must occur exactly once in quote`. That check runs before the boundary check.",
+    "A focus at the very start or end of the quote is still accepted."
+  ],
+  "affected_files": [
+    {
+      "path": "src/evidence_ledger_mcp/schema.py",
+      "change": "modified"
+    },
+    {
+      "path": "tests/test_schema.py",
+      "change": "modified"
+    },
+    {
+      "path": "tests/test_ledger.py",
+      "change": "modified"
+    },
+    {
+      "path": "tests/test_tracer.py",
+      "change": "modified"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "change": "modified"
+    }
+  ],
+  "dependencies": [],
+  "risk": {
+    "level": "low",
+    "reason": "Only an error message changes. Acceptance, stored data and file formats are untouched. A caller matching on the old text is the only thing that could break."
+  },
+  "size": "S",
+  "docs_to_update": [
+    "CHANGELOG.md"
+  ]
+}

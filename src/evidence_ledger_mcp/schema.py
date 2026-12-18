@@ -94,7 +94,7 @@ def record_errors(record: dict[str, Any]) -> list[str]:
 
 
 def focus_span(quote: str, focus: str) -> tuple[int, int]:
-    """Locate a unique focus covering whole words as counted by str.split()."""
+    """Locate a unique focus covering whole whitespace-separated tokens (as str.split() counts)."""
     start = quote.find(focus)
     if not focus.strip() or start < 0 or quote.find(focus, start + 1) >= 0:
         raise ValueError("must occur exactly once in quote")
@@ -105,7 +105,10 @@ def focus_span(quote: str, focus: str) -> tuple[int, int]:
         or (start > 0 and not quote[start - 1].isspace())
         or (end < len(quote) and not quote[end].isspace())
     ):
-        raise ValueError("must start and end at word boundaries")
+        raise ValueError(
+            "must cover whole whitespace-separated tokens of quote; "
+            "include adjacent punctuation such as '(' or '.'"
+        )
     count = len(focus.split())
     if count > MAX_EXCERPT_WORDS:
         raise ValueError(f"must contain at most {MAX_EXCERPT_WORDS} words")

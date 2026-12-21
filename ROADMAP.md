@@ -8,14 +8,16 @@ Done work is in the [archive](docs/roadmap-archive.md). Each track below lists i
 
 ## Checks `track:checks`
 
+- #99 Support `evidence_type: inference` (schema v0.7.0); #101 builds on it.
 - #55 Check evidence ID comments and unsupported markers in the work.
+- #98 Check quotes against local source files, so that saved pages need not pass through the conversation.
+- #100 Point to the nearest match for anchors that are not found, to repair them after rewording.
+- #101 Report citations in the work that have no record; needs #99.
 - #56 L1 source verification against Crossref/OpenAlex; it needs the network, so it comes after the offline checks.
 
 Also planned, no issue yet: matching sources in a Zotero library in `resolve_links`, and finding passages known only by their hash (`locator` exports).
 
 ## Exports and reports `track:exports`
-
-- #53 Markdown output for `summarize_ledger`.
 
 Also planned, no issue yet: withholding private fields in `summarize_ledger` and `embed_ledger`, as `export_ledger` does; PDF/LaTeX output for `embed_ledger` (filters for Pandoc/Quarto or LaTeX, without bundling the toolchain), and links to Zotero items in `relink_html`.
 
@@ -25,6 +27,7 @@ Also planned, no issue yet: withholding private fields in `summarize_ledger` and
 
 ## Using the server `track:usability`
 
+- #102 Add several records in one call, and a compact result for the add and update tools.
 - #76 A command-line interface alongside the MCP server.
 
 ## Documentation `track:docs`

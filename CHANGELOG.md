@@ -4,6 +4,8 @@ Changes to the MCP server package `evidence-ledger-mcp`. Schema changes are rele
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-22
+
 ### Changed
 
 - The `quote_focus` boundary error now reads `quote_focus: must cover whole whitespace-separated tokens of quote; include adjacent punctuation such as '(' or '.'` instead of `must start and end at word boundaries`, because punctuation counts as part of a token (`not its source` in `... the error, not its source.` is refused). Which focus values are accepted does not change (#96).

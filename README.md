@@ -37,7 +37,7 @@ A ledger is a header (`schema_version`, `work` and optional notes) followed by r
 | `quote`, `quote_focus` | | A short quote from the source, and the phrase within it that carries the claim; `quote_hash` is computed by the server. |
 | `relation`, `justification` | `relation` | How the source bears on the claim (`supports`, `partially_supports`, `background`, `method`, `contrasts`; see [the definitions](https://github.com/matthiaskloft/evidence-ledger-schema/blob/schema-v0.7.0/docs/checking-a-ledger.md#6-support-check)) and why. |
 | `retrieved_via`, `provenance` | yes (`retrieved_via` except inferences) | How the passage was found, and who assessed it (person or agent and model), when, and against which revision of the work. |
-| `private` | | Names of this record's fields to withhold from `masked` and `locator` exports, for example `["note"]`. |
+| `private` | | Names of this record's fields to withhold from `masked` and `locator` exports, summaries and embedded copies, for example `["note"]`. |
 | `withdrawn` | | The reason a citation was withdrawn; records are never deleted. |
 
 A minimal record, as passed to `add_record` (the server adds the IDs, hash and date; the `add_record` tool description lists the required fields):
@@ -65,7 +65,7 @@ with `provenance` such as `{"by_type": "agent", "by": "Claude Code", "model": "c
 - **Write ledgers safely.** Records are validated against the schema before they are appended. The server assigns record and claim IDs, computes quote hashes and dates the provenance instead of leaving them to the agent.
 - **Keep the history.** The server never deletes records; a withdrawn record keeps its reason.
 - **Find gaps.** Search by claim, source key or text, and list contestable claims still missing evidence.
-- **Share without leaking sources.** Exports and summaries come at three levels: `full` (private), `masked` (short excerpts) and `locator` (no quoted text). A publication check refuses to write a file that carries more source text than its level allows. `export_ledger` can also withhold notes, justifications and names: their text becomes `withheld`, and a Zotero link is removed. Summaries and embedded copies cannot yet.
+- **Share without leaking sources.** Exports and summaries come at three levels: `full` (private), `masked` (short excerpts) and `locator` (no quoted text). A publication check refuses to write a file that carries more source text than its level allows. `export_ledger` can also withhold notes, justifications and names: their text becomes `withheld`, and a Zotero link is removed. Fields a record marks as `private` are also withheld from masked and locator summaries and embedded copies.
 - **Read it as a report.** A standalone HTML summary, grouped by claim, prints to PDF from a browser.
 - **See the evidence in the work.** The claims are marked in the work's own HTML and linked to their evidence, as end notes or in a side panel.
 - **Check it against the work and its sources.** Find anchors that no longer appear in the work, records assessed against another revision, quotes that the source text no longer holds, and citation keys missing from the bibliography. Source text can be passed in, or the server fetches it from public URLs (web pages, plain text and PDFs with a text layer).

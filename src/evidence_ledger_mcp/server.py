@@ -134,10 +134,10 @@ def add_record(
     `justification`, `locator` (including a section heading) and `note` in your own words, since
     they are exported with masked and locator ledgers; a record that repeats 24 or more letters
     and digits of its own quote in another field is refused, naming the field. Optional `private`
-    lists fields of this record to withhold from masked and locator exports (the names
-    `export_ledger` takes in `withhold`, except the header's); summaries and embedded copies still
-    show them. A project with several ledgers keeps ids unique across them: pass the other
-        ledgers' paths as `related` every time: the new `id` and `claim_id` are numbered past those
+    lists fields of this record to withhold from masked and locator exports, summaries and
+    embedded copies (the names `export_ledger` takes in `withhold`, except the header's). A
+    project with several ledgers keeps ids unique across them: pass the other ledgers' paths as
+    `related` every time: the new `id` and `claim_id` are numbered past those
     of all of them. The claim-level
     fields `claim`, `importance`, `claim_type`, `contestable`, `contestable_reason` and
     `importance_reason` must agree with the records of the same claim in them; change them with
@@ -280,9 +280,9 @@ def summarize_ledger(
     and an H3 per record, and has no contents list or data block, so `relink_html` does not read
     it; the result carries no text. Levels and the publication check work as in `export_ledger`,
     and `out` is never overwritten. A `full` summary holds whole quotes: keep it private.
-    `private` markers are not applied: those fields stay readable at every level. For a PDF,
-    print the HTML from a browser; its print style shows link targets and avoids splitting
-    records where possible."""
+    At `masked` and `locator`, fields a record marks as `private` are withheld as in
+    `export_ledger`. For a PDF, print the HTML from a browser; its print style shows link targets
+    and avoids splitting records where possible."""
     return summary.summarize_ledger(path, out, level, include_withdrawn, format)
 
 
@@ -305,9 +305,9 @@ def embed_ledger(
     text are listed under "Not located in the work" and returned in `not_located` (`overlapping`
     maps a claim to the one it overlaps); a record key links to `#ref-<key>` when the work has
     that bibliography entry. Levels and the publication check work as in `summarize_ledger`, and
-    `out` is never overwritten and must be in the work's folder. `private` markers are not
-    applied: those fields stay readable at every level. A `full` result holds whole
-    quotes: keep it private."""
+    `out` is never overwritten and must be in the work's folder. At `masked` and
+    `locator`, fields a record marks as `private` are withheld as in `export_ledger`. A `full`
+    result holds whole quotes: keep it private."""
     return embed.embed_ledger(path, work, out, level, layout, include_withdrawn)
 
 

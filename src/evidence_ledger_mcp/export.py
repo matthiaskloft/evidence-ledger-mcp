@@ -96,6 +96,27 @@ def _withhold(item: dict[str, Any], fields: set[str]) -> set[str]:
     return done
 
 
+def withhold_private(
+    exported: list[Record], originals: list[Record], level: str, everywhere: set[str]
+) -> set[str]:
+    """Withhold the `everywhere` fields in all exported records and, at `masked` and `locator`,
+    each record's `private` fields. Changes the records in place; returns the fields withheld."""
+    shared: dict[str, set[str]] = {}
+    if level != "full":
+        if problems := [f"{r.get('id')}: {e}" for r in originals for e in private_errors(r)]:
+            raise ValueError("Invalid private marker: " + "; ".join(problems))
+        for record in originals:
+            # Every record of a claim repeats its claim-level fields, so one marker covers all.
+            shared.setdefault(str(record.get("claim_id")), set()).update(
+                set(record.get("private", [])) & set(ledger.CLAIM_FIELDS)
+            )
+    done: set[str] = set()
+    for record in exported:
+        own = set(record.get("private", [])) if level != "full" else set()
+        done |= _withhold(record, everywhere | own | shared.get(str(record.get("claim_id")), set()))
+    return done
+
+
 def withhold_fields(
     header: dict[str, Any],
     exported: list[Record],
@@ -106,25 +127,13 @@ def withhold_fields(
     """Withhold the `withhold` fields everywhere and, at `masked` and `locator`, each record's
     `private` fields. Changes the exported records in place and returns the new header, which
     lists what was withheld, including by an earlier export this one starts from."""
-    shared: dict[str, set[str]] = {}
-    if level != "full":
-        if problems := [f"{r.get('id')}: {e}" for r in originals for e in private_errors(r)]:
-            raise ValueError("Invalid private marker: " + "; ".join(problems))
-        for record in originals:
-            # Every record of a claim repeats its claim-level fields, so one marker covers all.
-            shared.setdefault(str(record.get("claim_id")), set()).update(
-                set(record.get("private", [])) & set(ledger.CLAIM_FIELDS)
-            )
     order = (*private_fields(), *HEADER_PRIVATE_FIELDS)
     earlier = header.get("withheld", [])
     if not isinstance(earlier, list) or any(name not in order for name in earlier):
         raise ValueError(f"header: withheld must be a list of names from {', '.join(order)}")
     header = {name: value for name, value in header.items() if name != "withheld"}
     done = set(earlier) | _withhold(header, set(withhold) & set(HEADER_PRIVATE_FIELDS))
-    everywhere = set(withhold) - set(HEADER_PRIVATE_FIELDS)
-    for record in exported:
-        own = set(record.get("private", [])) if level != "full" else set()
-        done |= _withhold(record, everywhere | own | shared.get(str(record.get("claim_id")), set()))
+    done |= withhold_private(exported, originals, level, set(withhold) - set(HEADER_PRIVATE_FIELDS))
     if done:
         header["withheld"] = [field for field in order if field in done]
     return ledger.current_header(header, exported)

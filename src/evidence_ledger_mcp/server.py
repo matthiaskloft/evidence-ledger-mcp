@@ -186,7 +186,9 @@ def move_record(path: str, id: str, to: str, related: list[str] | None = None) -
     `importance_reason`). The claim may then span both ledgers: pass the project's other
     ledgers as `related` to later calls so it stays consistent. Both files are rewritten
     together, `to` first, all or none (on a write error the one already replaced is restored).
-    The id is not reused as long as `related` lists every ledger of the project each time."""
+    A `private` marker moves with its record: if it names `importance_reason` or
+    `contestable_reason`, mark the claim's records left in `path` too, or their exports show the
+    field. The id is not reused as long as `related` lists every ledger of the project each time."""
     return ledger.move_record(path, id, to, related)
 
 
@@ -248,7 +250,8 @@ def export_ledger(
     `no_identifier_reason`, `zotero_link`, `provenance.by`, `provenance.manuscript_rev`,
     `found_via.source`, and the header's `notes` and `description`. Their text becomes
     `withheld`; `zotero_link` is removed. At `masked` and `locator`, the fields a record names in
-    `private` are withheld too; `full` keeps them. The exported header's `withheld` lists the
+    `private` are withheld too (`importance_reason` and `contestable_reason` in all records of
+    the claim); `full` keeps them. The exported header's `withheld` lists the
     fields affected."""
     return export.export_ledger(path, out, level, format, include_withdrawn, max_words, withhold)
 

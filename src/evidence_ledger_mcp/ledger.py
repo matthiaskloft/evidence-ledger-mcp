@@ -391,7 +391,7 @@ def add_record(
         raise ValueError("'quote_hash' without 'quote' cannot be checked")
     new["provenance"] = {**provenance, "date": date.today().isoformat()}
     _check(header, new, taken)
-    if current_header(header, [new]) is header:
+    if current_header(header, [*existing, new]) is header:
         _append(path, new)
     else:
         _rewrite(path, header, [*existing, new])
@@ -667,6 +667,7 @@ def validate_ledger(path: str, related: list[str] | None = None) -> list[str]:
     own_named = {f: {k: len(v) for k, v in named[f].items()} for f in _NAMED_FIELDS}
     own_claims = {k: len(v) for k, v in claims.items()}
     own_importance = {k: len(v) for k, v in importance.items()}
+    own_records = list(dependency_records)
     shared: set[str] = set()
     for other in _related_paths(path, related):
         rows = read(other)[1]
@@ -698,6 +699,11 @@ def validate_ledger(path: str, related: list[str] | None = None) -> list[str]:
             for field in _NAMED_FIELDS
             if len(named[field].get(claim, ())) > max(1, own_named[field].get(claim, 0))
         ]
+    if current_header(header, own_records) is not header:
+        problems.append(
+            f"header: schema_version {header.get('schema_version')} does not allow `private` or "
+            f"`withheld`; set it to {schema_version()}"
+        )
     return problems + dependency_problems(dependency_records)
 
 

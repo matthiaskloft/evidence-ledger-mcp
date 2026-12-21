@@ -81,8 +81,12 @@ def _withhold(item: dict[str, Any], fields: set[str]) -> set[str]:
     done = set()
     for field in fields:
         parent, _, name = field.rpartition(".")
-        target = item.get(parent) if parent else item
-        if not isinstance(target, dict) or name not in target:
+        target = item.get(parent, {}) if parent else item
+        if not isinstance(target, dict):
+            raise ValueError(
+                f"{item.get('id')}: cannot withhold {field}: {parent} is not an object"
+            )
+        if name not in target:
             continue
         if field in REMOVED_FIELDS:
             del target[name]
@@ -111,17 +115,18 @@ def withhold_fields(
             shared.setdefault(str(record.get("claim_id")), set()).update(
                 set(record.get("private", [])) & set(ledger.CLAIM_FIELDS)
             )
-    header = dict(header)
-    done = _withhold(header, set(withhold) & set(HEADER_PRIVATE_FIELDS))
+    order = (*private_fields(), *HEADER_PRIVATE_FIELDS)
+    earlier = header.get("withheld", [])
+    if not isinstance(earlier, list) or any(name not in order for name in earlier):
+        raise ValueError(f"header: withheld must be a list of names from {', '.join(order)}")
+    header = {name: value for name, value in header.items() if name != "withheld"}
+    done = set(earlier) | _withhold(header, set(withhold) & set(HEADER_PRIVATE_FIELDS))
     everywhere = set(withhold) - set(HEADER_PRIVATE_FIELDS)
     for record in exported:
         own = set(record.get("private", [])) if level != "full" else set()
         done |= _withhold(record, everywhere | own | shared.get(str(record.get("claim_id")), set()))
-    done |= set(header.get("withheld", []))
     if done:
-        header["withheld"] = [
-            field for field in (*private_fields(), *HEADER_PRIVATE_FIELDS) if field in done
-        ]
+        header["withheld"] = [field for field in order if field in done]
     return ledger.current_header(header, exported)
 
 

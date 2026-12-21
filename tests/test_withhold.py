@@ -229,6 +229,31 @@ def test_moving_a_marked_record_updates_the_target_version(path: str, tmp_path: 
     assert ledger.validate_ledger(target) == []
 
 
+def test_private_under_an_older_header_is_reported_and_repaired(path: str) -> None:
+    ledger.add_record(path, {**FILLED, "private": ["note"]}, PERSON)
+    set_header(path, schema_version="0.5.2")
+    assert any("does not allow `private`" in p for p in ledger.validate_ledger(path))
+    ledger.add_record(path, RECORD, PROVENANCE)
+    assert ledger.validate_ledger(path) == []
+
+
+@pytest.mark.parametrize("withheld", [["bogus"], "note", None, 5, [[]]])
+def test_malformed_header_list_is_refused(path: str, withheld: Any) -> None:
+    ledger.add_record(path, FILLED, PERSON)
+    set_header(path, withheld=withheld, level="full")
+    with pytest.raises(ValueError, match="header: withheld must be a list"):
+        export.export_ledger(path, str(Path(path).parent / "out.jsonl"), "masked")
+
+
+def test_malformed_parent_does_not_leak(path: str) -> None:
+    ledger.add_record(path, {**FILLED, "private": ["provenance.by"]}, PERSON)
+    header, records = ledger.read(path)
+    lines = [{"ledger": header}, {**records[0], "provenance": "Invented Person"}]
+    Path(path).write_text("".join(json.dumps(x) + "\n" for x in lines), "utf-8")
+    with pytest.raises(ValueError, match=r"R-0001: cannot withhold provenance\.by"):
+        export.export_ledger(path, str(Path(path).parent / "out.jsonl"), "masked")
+
+
 HOSTILE = [
     "<script>alert(1)</script>",
     "first line\nsecond \u2028 line\r\n# heading",

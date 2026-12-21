@@ -229,6 +229,12 @@ def _prose(cls: str, label: str, value: object) -> str:
     return f'<p class="{cls}"><b>{label}:</b> {_e(value)}</p>' if value else ""
 
 
+def _count(records: list[Record]) -> str:
+    """How many sources a claim has; an inference is not a source, so then it counts records."""
+    noun = "record" if any(r.get("evidence_type") == "inference" for r in records) else "source"
+    return f"{len(records)} {noun}{'' if len(records) == 1 else 's'}"
+
+
 def _record(record: Record, key_href: str | None = None) -> str:
     relation = str(record.get("relation", ""))
     badge = (
@@ -239,9 +245,11 @@ def _record(record: Record, key_href: str | None = None) -> str:
     key = _e(record.get("key", ""))
     if key_href is not None:
         key = f'<a href="{_e(key_href)}">{key}</a>'
+    if key or record.get("evidence_type") != "inference":
+        key = f'<span class="key">{key}</span>'
     head = (
         f'<div class="record-head"><span class="id">{_e(record.get("id", ""))}</span>'
-        f'<span class="key">{key}</span>{badge}</div>'
+        f"{key}{badge}</div>"
     )
     gone = (
         f'<p class="withdrawn">withdrawn: {_e(record["withdrawn"])}</p>'
@@ -335,8 +343,7 @@ def _claim_parts(
             ("contestable", "" if contestable is None else ("yes" if contestable else "no")),
         ]
     )
-    n = len(records)
-    label = f'<p class="label">Evidence ({n} {"source" if n == 1 else "sources"})</p>'
+    label = f'<p class="label">Evidence ({_count(records)})</p>'
     body = ""
     each = any(r.get("anchor") != reference for r in records)
     for record in records:
@@ -659,8 +666,7 @@ def _md_claim(claim_id: str, records: list[Record]) -> list[str]:
     each = any(r.get("anchor") != anchor for r in records)
     if not each:
         blocks += _md_anchor(anchor)
-    n = len(records)
-    blocks.append(f"**Evidence ({n} {'source' if n == 1 else 'sources'})**")
+    blocks.append(f"**Evidence ({_count(records)})**")
     for record in records:
         body = _md_record(record)
         extra: list[str] = []

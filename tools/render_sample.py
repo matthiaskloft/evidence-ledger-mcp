@@ -171,6 +171,15 @@ def build(path: str) -> None:
         },
         locator=None,
     )
+    # The authors' own reasoning: no source, only a justification and premises.
+    add(
+        claim="A seventh claim.",
+        anchor={"exact": "seventh claim"},
+        evidence_type="inference",
+        derived_from=[ids[0], ids[-1]],
+        justification="Follows from the *first* and sixth <claims>.",
+        **dict.fromkeys(("key", "doi", "locator", "quote", "quote_focus", "retrieved_via")),
+    )
 
 
 PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">

@@ -192,7 +192,7 @@ def test_marker_can_be_removed(path: str) -> None:
     assert run(path)[1][0]["note"] == "Working note"
 
 
-@pytest.mark.parametrize("version", ledger.SAME_RULES_VERSIONS)
+@pytest.mark.parametrize("version", ["0.5.0", "0.5.1", "0.5.2"])
 def test_header_moves_to_the_current_version_only_when_needed(path: str, version: str) -> None:
     ledger.add_record(path, FILLED, PERSON)
     set_header(path, schema_version=version)
@@ -219,6 +219,15 @@ def test_header_moves_to_the_current_version_only_when_needed(path: str, version
     assert ledger.validate_ledger(path) == []
 
 
+def test_version_that_has_private_fields_is_kept(path: str) -> None:
+    set_header(path, schema_version="0.6.0")
+    ledger.add_record(path, {**FILLED, "private": ["note"]}, PERSON)
+    ledger.update_record(path, "R-0001", {"note": "Changed"})
+    assert ledger.read(path)[0]["schema_version"] == "0.6.0"
+    assert ledger.validate_ledger(path) == []
+    assert run(path)[0]["schema_version"] == "0.6.0"
+
+
 def test_moving_a_marked_record_updates_the_target_version(path: str, tmp_path: Path) -> None:
     target = str(tmp_path / "target.jsonl")
     ledger.create_ledger(target, WORK)
@@ -232,7 +241,7 @@ def test_moving_a_marked_record_updates_the_target_version(path: str, tmp_path: 
 def test_private_under_an_older_header_is_reported_and_repaired(path: str) -> None:
     ledger.add_record(path, {**FILLED, "private": ["note"]}, PERSON)
     set_header(path, schema_version="0.5.2")
-    assert any("does not allow `private`" in p for p in ledger.validate_ledger(path))
+    assert any("does not allow the `private`" in p for p in ledger.validate_ledger(path))
     ledger.add_record(path, RECORD, PROVENANCE)
     assert ledger.validate_ledger(path) == []
 

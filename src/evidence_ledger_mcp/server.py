@@ -217,7 +217,7 @@ def find_records(
     include_withdrawn: bool = False,
 ) -> list[dict[str, Any]]:
     """Find records by claim_id, source key, text in the claim, or contestable records lacking
-        evidence, which for an inference is only its `justification` (all filters combine);
+    evidence, which for an inference is only its `justification` (all filters combine);
     withdrawn records are left out unless requested."""
     return ledger.find_records(path, claim_id, key, text, missing_evidence, include_withdrawn)
 

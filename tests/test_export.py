@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from evidence_ledger_mcp import export, ledger
+from evidence_ledger_mcp import embed, export, ledger, summary
 
 WORK = {"title": "Example work", "type": "manuscript"}
 PROVENANCE = {"by_type": "agent", "by": "Claude Code", "model": "claude-opus-5-5"}
@@ -415,7 +415,14 @@ def test_hand_edited_id_does_not_crash(tmp_path: Path, bad: object, level: str) 
     lines = [{"ledger": header}, *({**r, "id": bad} for r in records)]
     Path(path).write_text("".join(json.dumps(x) + "\n" for x in lines), "utf-8")
 
-    assert export.export_ledger(path, str(tmp_path / "out.jsonl"), level)["records"] == 1
+    work = tmp_path / "work.html"
+    work.write_text("<html><body></body></html>", "utf-8")
+    results = [
+        export.export_ledger(path, str(tmp_path / "out.jsonl"), level),
+        summary.summarize_ledger(path, str(tmp_path / "out.html"), level),
+        embed.embed_ledger(path, str(work), str(tmp_path / "embed.html"), level),
+    ]
+    assert [result["records"] for result in results] == [1, 1, 1]
     assert any("is not of type 'string'" in p for p in ledger.validate_ledger(path))
     ledger.create_ledger(other, WORK)
     assert ledger.validate_ledger(other, related=[path]) == []

@@ -117,15 +117,16 @@ def test_private_applies_at_public_levels_only(path: str) -> None:
     assert "withheld" not in header
 
 
-def reports(path: str, level: str) -> list[str]:
-    """The HTML summary, the Markdown summary and the embedded copy of the ledger."""
+def reports(path: str, level: str, withdrawn: bool = False) -> list[str]:
+    """The HTML summary, the Markdown summary and the embedded copy in both layouts."""
     folder = Path(path).parent
     work = folder / "work.html"
     work.write_text(f"<html><body><p>{RECORD['anchor']['exact']}</p></body></html>", "utf-8")
-    outs = [folder / f"{level}-{name}" for name in ("summary.html", "summary.md", "embed.html")]
-    summary.summarize_ledger(path, str(outs[0]), level)
-    summary.summarize_ledger(path, str(outs[1]), level, format="markdown")
-    embed.embed_ledger(path, str(work), str(outs[2]), level)
+    outs = [folder / f"{level}-{withdrawn}-{name}" for name in ("html", "md", *embed.LAYOUTS)]
+    summary.summarize_ledger(path, str(outs[0]), level, withdrawn)
+    summary.summarize_ledger(path, str(outs[1]), level, withdrawn, "markdown")
+    for layout, out in zip(embed.LAYOUTS, outs[2:], strict=True):
+        embed.embed_ledger(path, str(work), str(out), level, layout, withdrawn)
     return [out.read_text("utf-8") for out in outs]
 
 
@@ -159,7 +160,10 @@ def test_summaries_and_embeds_apply_a_withdrawn_records_marker(path: str, level:
     first = ledger.add_record(path, {**FILLED, "private": ["importance_reason"]}, PERSON)
     ledger.add_record(path, {**FILLED, "claim_id": first["claim_id"]}, PERSON)
     ledger.withdraw_record(path, first["id"], "Invented reason")
-    assert not any("Main result" in text for text in reports(path, level))
+    for shown in (False, True):
+        for text in reports(path, level, shown):
+            assert "Main result" not in text
+            assert ("Invented reason" in text) == shown
 
 
 def test_summaries_and_embeds_refuse_an_invalid_marker(path: str) -> None:

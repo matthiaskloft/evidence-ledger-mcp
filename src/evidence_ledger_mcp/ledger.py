@@ -316,27 +316,22 @@ def create_ledger(
     return header
 
 
-def _premise_overlaps(record: Record, others: list[Record]) -> list[str]:
-    """Inferences whose justification repeats a premise's source text, with `record` as the
-    inference or as the premise. A withdrawn inference cannot be changed, so it is left out."""
-    found = []
-    for inference in (record, *others):
-        premises = inference.get("derived_from")
-        if (
-            inference.get("evidence_type") != "inference"
-            or "withdrawn" in inference
-            or not isinstance(premises, list)
-        ):
-            continue
-        for premise in others if inference is record else [record]:
-            if premise.get("id") in premises and leaks(
-                inference.get("justification"), windows(premise)
-            ):
-                found.append(
-                    f"justification of {inference.get('id')} repeats source text of its premise "
-                    f"{premise.get('id')}"
-                )
-    return found
+def _repeated_premises(inference: Record, records: list[Record]) -> list[str]:
+    """Premises among `records` whose source text the inference's justification repeats. A
+    withdrawn inference cannot be changed, so it is left out."""
+    premises = inference.get("derived_from")
+    if (
+        inference.get("evidence_type") != "inference"
+        or "withdrawn" in inference
+        or not isinstance(premises, list)
+    ):
+        return []
+    return [
+        f"justification of {inference.get('id')} repeats source text of its premise "
+        f"{premise.get('id')}"
+        for premise in records
+        if premise.get("id") in premises and leaks(inference.get("justification"), windows(premise))
+    ]
 
 
 def _check(header: dict[str, Any], record: Record, others: list[Record]) -> None:
@@ -353,7 +348,9 @@ def _check(header: dict[str, Any], record: Record, others: list[Record]) -> None
         for field in ("description", "notes")
         if leaks(header.get(field), runs)
     ]
-    overlaps += _premise_overlaps(record, others)
+    overlaps += _repeated_premises(record, others)
+    for other in others:
+        overlaps += _repeated_premises(other, [record])
     if overlaps:
         raise ValueError(
             "Source text outside the quote fields: "
@@ -730,11 +727,14 @@ def validate_ledger(path: str, related: list[str] | None = None) -> list[str]:
             for field in _NAMED_FIELDS
             if len(named[field].get(claim, ())) > max(1, own_named[field].get(claim, 0))
         ]
+    for record in own_records:
+        problems += _repeated_premises(record, dependency_records)
     if current_header(header, own_records) is not header:
+        version = header.get("schema_version")
+        newer = "" if version == "0.6.0" else "`private`, `withheld` or "
         problems.append(
-            f"header: schema_version {header.get('schema_version')} does not allow the "
-            "`private`, `withheld` or inference records in this file; set it to "
-            f"{schema_version()}"
+            f"header: schema_version {version} does not allow the {newer}inference records in "
+            f"this file; set it to {schema_version()}"
         )
     return problems + dependency_problems(dependency_records)
 

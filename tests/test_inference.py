@@ -156,6 +156,26 @@ def test_justification_must_not_repeat_a_premise(path: str) -> None:
     assert Path(path).read_bytes() == before
 
 
+def test_hand_edited_premise_copy_is_reported(path: str, tmp_path: Path) -> None:
+    header, records = ledger.read(path)
+    records[1]["justification"] = f"Because {QUOTE}."
+    lines = [{"ledger": header}, *records]
+    Path(path).write_text("".join(json.dumps(x) + "\n" for x in lines), "utf-8")
+    problem = "justification of R-0002 repeats source text of its premise R-0001"
+    assert ledger.validate_ledger(path) == [problem]
+    assert migrate.import_ledger(path, str(tmp_path / "new.jsonl"))["problems"] == [problem]
+
+    # The premise may also be in a related ledger.
+    own, other = str(tmp_path / "own.jsonl"), str(tmp_path / "other.jsonl")
+    for target, record in ((own, records[1]), (other, records[0])):
+        rows = [{"ledger": header}, record]
+        Path(target).write_text("".join(json.dumps(x) + "\n" for x in rows), "utf-8")
+    assert ledger.validate_ledger(own, related=[other]) == [problem]
+
+    ledger.update_record(path, "R-0002", {"justification": INFERENCE["justification"]})
+    assert ledger.validate_ledger(path) == []
+
+
 def test_reference_becomes_an_inference(path: str) -> None:
     gone = ["key", "retrieved_via", "no_identifier_reason", "locator", "quote"]
     gone += ["quote_prefix", "quote_suffix"]
@@ -192,7 +212,11 @@ def test_first_inference_moves_the_header(tmp_path: Path, old: str) -> None:
     assert version(target) == "0.7.0"
     assert ledger.validate_ledger(target) == []
     set_version(target, old)
-    assert any("inference records" in p for p in ledger.validate_ledger(target))
+    allowed = "" if old == "0.6.0" else "`private`, `withheld` or "
+    assert ledger.validate_ledger(target) == [
+        f"header: schema_version {old} does not allow the {allowed}inference records in this "
+        "file; set it to 0.7.0"
+    ]
 
 
 async def lifecycle(tmp: Path) -> None:

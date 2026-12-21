@@ -16,7 +16,7 @@ Changes to the MCP server package `evidence-ledger-mcp`. Schema changes are rele
 
 ### Added
 
-- Support `evidence_type: inference` for claims that rest on the authors' own reasoning. `justification` holds the reasoning and optional `derived_from` the premises; no key, `retrieved_via`, locator or quote is needed, and a contestable inference is complete with its `justification`. `check_ledger` has the new field `gaps.withdrawn_premises`, which lists inferences to review because a premise was withdrawn. `add_record`, `update_record(s)` and `move_record` refuse a justification that repeats a premise's source text (#99).
+- Support `evidence_type: inference` for claims that rest on the authors' own reasoning. `justification` holds the reasoning and optional `derived_from` the premises; no key, `retrieved_via`, locator or quote is needed, and a contestable inference is complete with its `justification`. `check_ledger` has the new field `gaps.withdrawn_premises`, which lists inferences to review because a premise was withdrawn. `add_record`, `update_record(s)` and `move_record` refuse a justification that repeats a premise's source text, and `validate_ledger` reports one (#99).
 
 - `export_ledger` can withhold fields other than quotes, such as notes, justifications and names: `withhold` lists fields to withhold in every record at any level, and a record's new `private` field lists its own fields to withhold at `masked` and `locator`. Withheld text becomes `withheld`, `zotero_link` is removed, and the export header's `withheld` lists the fields affected. `summarize_ledger` and `embed_ledger` do not withhold anything yet (#89).
 

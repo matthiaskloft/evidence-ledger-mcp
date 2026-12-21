@@ -68,3 +68,4 @@ Status: links to PDFs in a folder are implemented in `relink_html`, which writes
 - #72 Make records that share a claim agree on `contestable` and `claim_type`. (track:checks)
 - #52 A public export level that also drops justification, notes and person names. (track:exports, not planned)
 - #71 Clear errors for fields where one of several alternatives is required. (track:usability)
+- #53 Markdown output for `summarize_ledger`. (track:exports)

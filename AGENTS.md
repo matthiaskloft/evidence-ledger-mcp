@@ -1,6 +1,6 @@
 # Agent instructions
 
-These instructions apply to every coding agent working in this repository (Claude Code, Codex and others). `CLAUDE.md` is a symlink to this file.
+These instructions apply to every coding agent working in this repository (Claude Code, Codex and others). `CLAUDE.md` imports this file; it is a regular file because Git on Windows can check out a symlink as plain text.
 
 ## Schema ownership
 

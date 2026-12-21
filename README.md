@@ -2,7 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/evidence-ledger-mcp)](https://pypi.org/project/evidence-ledger-mcp/)
 [![Release](https://img.shields.io/github/v/release/matthiaskloft/evidence-ledger-mcp?filter=v*&label=release)](https://github.com/matthiaskloft/evidence-ledger-mcp/releases)
-[![Schema](https://img.shields.io/badge/schema-v0.5.2-blue)](https://github.com/matthiaskloft/evidence-ledger-schema/releases/tag/schema-v0.5.2)
+[![Schema](https://img.shields.io/badge/schema-v0.6.0-blue)](https://github.com/matthiaskloft/evidence-ledger-schema/releases/tag/schema-v0.6.0)
 
 > **Under active development.** Both the schema and the server may change in breaking ways between versions until v1.0. Pin the version you use.
 
@@ -10,7 +10,7 @@ An [MCP](https://modelcontextprotocol.io) server through which agents keep an ev
 
 It is built for academics: authors and co-authors who write with LLMs and want every citation to stay checkable. The ledger format is an open schema, so a graduate school could require it for theses, and a journal could adopt it for submissions or build its own standard on it.
 
-**Supported schema: v0.5.2 · [standalone schema repository](https://github.com/matthiaskloft/evidence-ledger-schema)** ([how schema versions are pinned](docs/schema.md)).
+**Supported schema: v0.6.0 · [standalone schema repository](https://github.com/matthiaskloft/evidence-ledger-schema)** ([how schema versions are pinned](docs/schema.md)).
 
 The MCP server and its associated documentation use the [MIT licence](LICENSE). The bundled schema uses [CC BY 4.0](schema/LICENSE), with attribution to Matthias Kloft. These licences do not cover ledger contents or third-party source material.
 
@@ -20,7 +20,7 @@ A ledger is a running record, like an accounting book, where each entry is writt
 
 ## The evidence ledger schema
 
-Every ledger this server writes follows the **[evidence ledger schema](https://github.com/matthiaskloft/evidence-ledger-schema#readme)** (JSON Schema, draft 2020-12), currently **v0.5.2**. The schema is the contract: any tool, script or person can read, validate and check a ledger with it, with or without this server. Its README documents the purpose, the file shapes, every record field, quote hashing, a minimal example and the sources the fields draw on. The server bundles a pinned copy in [`schema/`](schema/) and reports the supported version through `schema_info`.
+Every ledger this server writes follows the **[evidence ledger schema](https://github.com/matthiaskloft/evidence-ledger-schema#readme)** (JSON Schema, draft 2020-12), currently **v0.6.0**. The schema is the contract: any tool, script or person can read, validate and check a ledger with it, with or without this server. Its README documents the purpose, the file shapes, every record field, quote hashing, a minimal example and the sources the fields draw on. The server bundles a pinned copy in [`schema/`](schema/) and reports the supported version through `schema_info`.
 
 A ledger is a header (`schema_version`, `work` and optional notes) followed by records. Records can link claims to reference passages, analysis outputs, or source code (see [supported evidence](docs/schema.md#supported-evidence)). Each record links one claim in the work to its evidence:
 
@@ -35,8 +35,9 @@ A ledger is a header (`schema_version`, `work` and optional notes) followed by r
 | `derived_from` | | Analysis dependencies as existing record IDs; cycles are refused. |
 | `locator` | references | Where in the source: `page`, `section`, `figure` or `table`. |
 | `quote`, `quote_focus` | | A short quote from the source, and the phrase within it that carries the claim; `quote_hash` is computed by the server. |
-| `relation`, `justification` | `relation` | How the source bears on the claim (`supports`, `partially_supports`, `background`, `method`, `contrasts`; see [the definitions](https://github.com/matthiaskloft/evidence-ledger-schema/blob/schema-v0.5.2/docs/checking-a-ledger.md#6-support-check)) and why. |
+| `relation`, `justification` | `relation` | How the source bears on the claim (`supports`, `partially_supports`, `background`, `method`, `contrasts`; see [the definitions](https://github.com/matthiaskloft/evidence-ledger-schema/blob/schema-v0.6.0/docs/checking-a-ledger.md#6-support-check)) and why. |
 | `retrieved_via`, `provenance` | yes | How the passage was found, and who assessed it (person or agent and model), when, and against which revision of the work. |
+| `private` | | Names of this record's fields to withhold from `masked` and `locator` exports, for example `["note"]`. |
 | `withdrawn` | | The reason a citation was withdrawn; records are never deleted. |
 
 A minimal record, as passed to `add_record` (the server adds the IDs, hash and date; the `add_record` tool description lists the required fields):
@@ -64,7 +65,7 @@ with `provenance` such as `{"by_type": "agent", "by": "Claude Code", "model": "c
 - **Write ledgers safely.** Records are validated against the schema before they are appended. The server assigns record and claim IDs, computes quote hashes and dates the provenance instead of leaving them to the agent.
 - **Keep the history.** The server never deletes records; a withdrawn record keeps its reason.
 - **Find gaps.** Search by claim, source key or text, and list contestable claims still missing evidence.
-- **Share without leaking sources.** Exports and summaries come at three levels: `full` (private), `masked` (short excerpts) and `locator` (no quoted text). A publication check refuses to write a file that carries more source text than its level allows.
+- **Share without leaking sources.** Exports and summaries come at three levels: `full` (private), `masked` (short excerpts) and `locator` (no quoted text). A publication check refuses to write a file that carries more source text than its level allows. `export_ledger` can also withhold notes, justifications and names; summaries and embedded copies cannot yet.
 - **Read it as a report.** A standalone HTML summary, grouped by claim, prints to PDF from a browser.
 - **See the evidence in the work.** The claims are marked in the work's own HTML and linked to their evidence, as end notes or in a side panel.
 - **Check it against the work and its sources.** Find anchors that no longer appear in the work, records assessed against another revision, quotes that the source text no longer holds, and citation keys missing from the bibliography. Source text can be passed in, or the server fetches it from public URLs (web pages, plain text and PDFs with a text layer).
@@ -103,7 +104,7 @@ Pass absolute ledger paths to tools; relative paths resolve against the server's
 | `validate_record` | Checks one record against the schema without writing it. A "one of these fields" rule is reported by name, for example `anchor: needs one of marker, exact`. |
 | `validate_ledger` | Checks a whole ledger and lists the problems found, including records of one claim that disagree on any claim-level field (`claim`, `importance`, `claim_type`, `contestable`, `contestable_reason`, `importance_reason`; one problem per field) and, with `related`, IDs also used in another ledger and claims whose records disagree across the ledgers. |
 | `withdraw_record` | Marks a record withdrawn, with a reason, instead of deleting it. |
-| `export_ledger` | Writes the ledger as JSON or JSON Lines at a chosen level to a new file. |
+| `export_ledger` | Writes the ledger as JSON or JSON Lines at a chosen level to a new file, optionally withholding fields such as notes and names (`withhold`, or `private` in a record). |
 | `summarize_ledger` | Writes a standalone HTML summary (or, with `format="markdown"`, a Markdown file) grouped by claim to a new file. |
 | `embed_ledger` | Marks each claim in the work's rendered HTML and links it to its evidence, as end notes or in a side panel, in a new file. |
 | `check_ledger` | Reads the ledger and reports gaps, anchors missing from the work, records from another revision and quotes not found in source text you pass in or the server fetches from public URLs. Writes nothing. |

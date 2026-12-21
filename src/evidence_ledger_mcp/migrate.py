@@ -110,6 +110,7 @@ STEPS: list[Step] = [
     ("0.4.0", "0.5.0", _evidence_types),
     ("0.5.0", "0.5.1", _unchanged),
     ("0.5.1", "0.5.2", _unchanged),
+    ("0.5.2", "0.6.0", _unchanged),
 ]
 
 # 0.5.2 narrowed `contrasts` in the documentation only. Whether a record still fits is a judgement

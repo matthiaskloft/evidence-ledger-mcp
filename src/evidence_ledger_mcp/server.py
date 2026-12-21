@@ -27,7 +27,7 @@ mcp = FastMCP(
     "dependencies and must be acyclic. Source text goes only into the quote fields (`quote`, "
     "`quote_prefix`, `quote_suffix`, `quote_focus`). Write every other field (`justification`, "
     "`locator`, `note`, and the header's `description` and `notes`) in your own words, because "
-    "they are exported at every level; a run of 24 or more letters and digits from a quote there "
+    "they are exported at every level unless withheld; a run of 24 or more letters and digits from a quote there "
     "blocks masked and locator exports, and `add_record`, `update_record` and `update_records` "
     "refuse it. "
     "When a tool fails or a result looks wrong (a valid record "
@@ -123,8 +123,10 @@ def add_record(
     text belongs only in `quote`, `quote_prefix`, `quote_suffix` and `quote_focus`: write
     `justification`, `locator` (including a section heading) and `note` in your own words, since
     they are exported with masked and locator ledgers; a record that repeats 24 or more letters
-    and digits of its own quote in another field is refused, naming the field. A project with
-    several ledgers keeps ids unique across them: pass the other ledgers' paths as `related`
+    and digits of its own quote in another field is refused, naming the field. Optional `private`
+    lists fields of this record to withhold from masked and locator exports (the names
+    `export_ledger` takes in `withhold`, except the header's); summaries and embedded copies still
+    show them. A project with several ledgers keeps ids unique across them: pass the other ledgers' paths as `related`
     every time: the new `id` and `claim_id` are numbered past those of all of them. The claim-level
     fields `claim`, `importance`, `claim_type`, `contestable`, `contestable_reason` and
     `importance_reason` must agree with the records of the same claim in them; change them with
@@ -139,8 +141,8 @@ def update_record(
     """Change fields of one record and return it. `changes` is merged into the record; a null
     value removes a field. `id`, `withdrawn`, `quote_hash` and `provenance` cannot be changed,
     and a withdrawn record cannot be edited. A new `quote` gets a new `quote_hash`; a removed one
-    drops it. The record's `provenance` is not touched: it records the original assessment (who,
-    which model, which manuscript revision, when), not later edits. A change to `claim` or
+    drops it. `private` replaces the whole marker, and null removes it. The record's
+    `provenance` is not touched: it records the original assessment (who, which model, which manuscript revision, when), not later edits. A change to `claim` or
     `importance`, `claim_type`, `contestable`, `contestable_reason` or `importance_reason` is
     copied to every record with the same `claim_id` (a null removes the field from all of them;
     set `contestable_reason` together with `contestable: false`, and note that `contestable:
@@ -231,13 +233,20 @@ def export_ledger(
     format: Literal["json", "jsonl"] = "jsonl",
     include_withdrawn: bool = False,
     max_words: int | None = None,
+    withhold: list[str] | None = None,
 ) -> Record:
     """Export the ledger to a new file. `masked` keeps the first and last words of each quote,
     `locator` no quoted text; a publication check runs before writing, and `out` is never
     overwritten. `max_words` is allowed only for `masked`, from 1 to 25; None keeps the
     default masking. With a budget, `quote_focus` centres the excerpt. A `full` export
-    holds whole quotes: keep it private."""
-    return export.export_ledger(path, out, level, format, include_withdrawn, max_words)
+    holds whole quotes: keep it private. `withhold` lists fields to withhold in every record, at
+    any level: `note`, `justification`, `importance_reason`, `contestable_reason`,
+    `no_identifier_reason`, `zotero_link`, `provenance.by`, `provenance.manuscript_rev`,
+    `found_via.source`, and the header's `notes` and `description`. Their text becomes
+    `withheld`; `zotero_link` is removed. At `masked` and `locator`, the fields a record names in
+    `private` are withheld too; `full` keeps them. The exported header's `withheld` lists the
+    fields affected."""
+    return export.export_ledger(path, out, level, format, include_withdrawn, max_words, withhold)
 
 
 @mcp.tool()
@@ -253,8 +262,8 @@ def summarize_ledger(
     as GitHub, Quarto or MkDocs. The Markdown shows ledger text literally, with an H2 per claim
     and an H3 per record, and has no contents list or data block, so `relink_html` does not read
     it; the result carries no text. Levels and the publication check work as in `export_ledger`,
-    and `out` is never overwritten. A `full` summary holds whole quotes: keep it private. For a
-    PDF, print the HTML from a browser; its print style shows link targets and avoids splitting
+    and `out` is never overwritten. A `full` summary holds whole quotes: keep it private.
+    `private` markers are not applied: those fields stay readable at every level. For a PDF, print the HTML from a browser; its print style shows link targets and avoids splitting
     records where possible."""
     return summary.summarize_ledger(path, out, level, include_withdrawn, format)
 
@@ -278,7 +287,8 @@ def embed_ledger(
     text are listed under "Not located in the work" and returned in `not_located` (`overlapping`
     maps a claim to the one it overlaps); a record key links to `#ref-<key>` when the work has
     that bibliography entry. Levels and the publication check work as in `summarize_ledger`, and
-    `out` is never overwritten and must be in the work's folder. A `full` result holds whole
+    `out` is never overwritten and must be in the work's folder. `private` markers are not
+    applied: those fields stay readable at every level. A `full` result holds whole
     quotes: keep it private."""
     return embed.embed_ledger(path, work, out, level, layout, include_withdrawn)
 

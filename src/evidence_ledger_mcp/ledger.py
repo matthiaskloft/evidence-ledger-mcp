@@ -235,6 +235,21 @@ def _temp_file(path: str, data: bytes) -> str:
     return tmp
 
 
+# Older schema versions whose valid ledgers are all valid under the bundled one; their headers
+# stay valid.
+SAME_RULES_VERSIONS = ("0.5.0", "0.5.1", "0.5.2")
+
+
+def current_header(header: dict[str, Any], records: list[Record]) -> dict[str, Any]:
+    """The header, moved to the bundled schema version if a record or the header itself holds a
+    field that the older version it names does not allow."""
+    if header.get("schema_version") in SAME_RULES_VERSIONS and (
+        "withheld" in header or any("private" in record for record in records)
+    ):
+        return {**header, "schema_version": schema_version()}
+    return header
+
+
 def _rewrite_all(files: list[tuple[str, dict[str, Any], list[Record]]]) -> None:
     """Replace several ledgers, in the order given: all of them or, as far as practical, none.
 
@@ -247,6 +262,7 @@ def _rewrite_all(files: list[tuple[str, dict[str, Any], list[Record]]]) -> None:
     replaced: list[str] = []
     try:
         for path, header, records in files:
+            header = current_header(header, records)
             text = "".join(_dumps(obj) + "\n" for obj in [{"ledger": header}, *records])
             temps.append((path, _temp_file(path, text.encode("utf-8"))))
         for path, tmp in temps:
@@ -375,7 +391,10 @@ def add_record(
         raise ValueError("'quote_hash' without 'quote' cannot be checked")
     new["provenance"] = {**provenance, "date": date.today().isoformat()}
     _check(header, new, taken)
-    _append(path, new)
+    if current_header(header, [new]) is header:
+        _append(path, new)
+    else:
+        _rewrite(path, header, [*existing, new])
     return new
 
 
@@ -547,10 +566,6 @@ def find_records(
             continue
         found.append(record)
     return found
-
-
-# Older schema versions with the validation rules of the bundled one; their headers stay valid.
-SAME_RULES_VERSIONS = ("0.5.0", "0.5.1")
 
 
 def validate_ledger(path: str, related: list[str] | None = None) -> list[str]:

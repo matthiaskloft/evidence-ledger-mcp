@@ -210,6 +210,7 @@ def check_ledger(
         if isinstance(record.get("claim_id"), str):
             all_claims.setdefault(record["claim_id"], []).append(record)
 
+    withdrawn = [r.get("id") for r in all_records if "withdrawn" in r]
     gaps: dict[str, Any] = {
         "missing_evidence": {
             label: missing
@@ -224,6 +225,13 @@ def check_ledger(
         "claims_without_records": [
             claim for claim, group in all_claims.items() if all("withdrawn" in r for r in group)
         ],
+        "withdrawn_premises": {
+            label: premises
+            for label, r in rows
+            if r.get("evidence_type") == "inference"
+            and isinstance(r.get("derived_from"), list)
+            and (premises := [p for p in r["derived_from"] if p in withdrawn])
+        },
     }
     claims = {r["claim_id"] for _, r in rows if isinstance(r.get("claim_id"), str)}
     result: dict[str, Any] = {"records": len(rows), "claims": len(claims), "gaps": gaps}

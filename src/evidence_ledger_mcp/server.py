@@ -24,7 +24,12 @@ mcp = FastMCP(
     "locator (script locator and hash are optional). Artifact paths resolve relative to the "
     "ledger file. Verify file hashes and excerpts against the actual files; schema validation "
     "does not fetch or execute artifacts. derived_from lists existing record IDs for analysis "
-    "dependencies and must be acyclic. Source text goes only into the quote fields (`quote`, "
+    "dependencies or an inference's premises and must be acyclic. For a claim that rests on the "
+    "authors' own reasoning (a conclusion from recorded claims, or a position argued in the "
+    "text), use evidence_type inference: justification holds the reasoning and optional "
+    "derived_from the premises; it needs no key, retrieved_via, locator or quote. If a source "
+    "states the claim, or a result or code shows it, record that instead. Source text goes only "
+    "into the quote fields (`quote`, "
     "`quote_prefix`, `quote_suffix`, `quote_focus`). Write every other field (`justification`, "
     "`locator`, `note`, and the header's `description` and `notes`) in your own words, because "
     "they are exported at every level unless withheld; a run of 24 or more letters and digits "
@@ -115,7 +120,11 @@ def add_record(
     provenance date, validates the result and returns the stored record. `record` needs `claim`,
     `claim_type`, `contestable`, `anchor` (with `marker` or `exact`), `key`, `relation` and
     `retrieved_via`; a reference also needs one of `doi`, `isbn`, `url` or `no_identifier_reason`.
-    `contestable: true` needs `quote` and `justification` (and a `locator` for a reference);
+    An inference (`evidence_type: inference`, the authors' own reasoning) needs no `key`,
+    `retrieved_via`, locator or quote; its `justification` holds the reasoning and optional
+    `derived_from` the ids of its premises, whose quotes the `justification` must not repeat.
+    `contestable: true` needs `quote` and `justification` (and a `locator` for a reference), or
+    only `justification` for an inference;
     `contestable: false` needs `contestable_reason`. `provenance` needs `by_type` and `by`.
     Never supply `quote_hash` or the provenance date: the server fills them in. Mark the phrase
     carrying the claim (a number, term or short statement) with optional `quote_focus`. `relation`
@@ -150,7 +159,7 @@ def update_record(
     `contestable`, `contestable_reason` or `importance_reason` is
     copied to every record with the same `claim_id` (a null removes the field from all of them;
     set `contestable_reason` together with `contestable: false`, and note that `contestable:
-    true` needs a quote on every record); a claim may span related
+    true` needs a quote on every record except inferences); a claim may span related
     ledgers, so pass their paths as `related` (the same list every time) to update its records
     there too. The same checks as `add_record` apply to every affected ledger, and nothing is
     written when one fails."""
@@ -208,7 +217,8 @@ def find_records(
     include_withdrawn: bool = False,
 ) -> list[dict[str, Any]]:
     """Find records by claim_id, source key, text in the claim, or contestable records lacking
-    evidence (all filters combine); withdrawn records are left out unless requested."""
+        evidence, which for an inference is only its `justification` (all filters combine);
+    withdrawn records are left out unless requested."""
     return ledger.find_records(path, claim_id, key, text, missing_evidence, include_withdrawn)
 
 
@@ -313,7 +323,9 @@ def check_ledger(
 ) -> Record:
     """Check a ledger without changing anything; the result holds record and claim ids, keys and
     counts, never quote or source text. `gaps` is always returned: contestable records lacking a
-    locator, quote or justification, claims whose records are all withdrawn, and, when a
+    locator, quote or justification (an inference needs only the last), claims whose records are
+    all withdrawn, inferences with withdrawn premises (`withdrawn_premises`, for review: does the
+    claim hold without them?), and, when a
     bibliography is known, record keys missing from it. Optional checks, each returned only when
     its input is given: `work` reports anchors not found in it, or with only a marker, under
     `anchors` (HTML is matched on its visible text; other files on their source text, so markup

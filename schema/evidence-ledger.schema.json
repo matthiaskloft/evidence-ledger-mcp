@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/matthiaskloft/evidence-ledger-schema/schema-v0.6.0/evidence-ledger.schema.json",
-  "title": "Evidence ledger record (v0.6.0)",
-  "description": "One record links a claim to a reference passage, analysis result, or implementation. See README.md for ledger file shapes.",
+  "$id": "https://raw.githubusercontent.com/matthiaskloft/evidence-ledger-schema/schema-v0.7.0/evidence-ledger.schema.json",
+  "title": "Evidence ledger record (v0.7.0)",
+  "description": "One record links a claim to a reference passage, analysis result, implementation, or the authors' own reasoning. See README.md for ledger file shapes.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -12,9 +12,7 @@
     "claim_type",
     "contestable",
     "anchor",
-    "key",
     "relation",
-    "retrieved_via",
     "provenance"
   ],
   "dependentRequired": {
@@ -292,7 +290,7 @@
     },
     "key": {
       "$ref": "#/$defs/text",
-      "description": "Citation key for a reference, or a local identifier for an analysis or implementation."
+      "description": "Citation key for a reference, or a local identifier for an analysis or implementation. Required except for an inference, which has no source."
     },
     "doi": {
       "type": "string",
@@ -504,7 +502,7 @@
         "type": "string",
         "pattern": "^R-[0-9]{4,}$"
       },
-      "description": "Optional IDs of evidence records used by this analysis. References must exist in this ledger and form an acyclic graph without self references."
+      "description": "Optional IDs of the records used by this analysis, or of the premises of this inference. References must exist in this ledger and form an acyclic graph without self references."
     },
     "quote_focus": {
       "$ref": "#/$defs/text",
@@ -514,10 +512,11 @@
       "enum": [
         "reference",
         "analysis_output",
-        "source_code"
+        "source_code",
+        "inference"
       ],
       "default": "reference",
-      "description": "Optional; omission means reference. Choose by what supports the claim, regardless of file format: what a source states, a computed or observed result, or the implementation itself."
+      "description": "Optional; omission means reference. Choose by what supports the claim, regardless of file format: what a source states, a computed or observed result, the implementation itself, or the authors' own reasoning, given in justification."
     },
     "analysis": {
       "type": "object",
@@ -591,8 +590,6 @@
       },
       "then": {
         "required": [
-          "quote",
-          "quote_hash",
           "justification"
         ]
       },
@@ -624,8 +621,7 @@
       },
       "else": {
         "properties": {
-          "analysis": false,
-          "derived_from": false
+          "analysis": false
         }
       }
     },
@@ -657,28 +653,18 @@
     {
       "if": {
         "not": {
-          "anyOf": [
-            {
-              "required": [
-                "evidence_type"
-              ],
-              "properties": {
-                "evidence_type": {
-                  "const": "analysis_output"
-                }
-              }
-            },
-            {
-              "required": [
-                "evidence_type"
-              ],
-              "properties": {
-                "evidence_type": {
-                  "const": "source_code"
-                }
-              }
+          "required": [
+            "evidence_type"
+          ],
+          "properties": {
+            "evidence_type": {
+              "enum": [
+                "analysis_output",
+                "source_code",
+                "inference"
+              ]
             }
-          ]
+          }
         }
       },
       "then": {
@@ -722,6 +708,57 @@
             }
           }
         ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "evidence_type"
+        ],
+        "properties": {
+          "evidence_type": {
+            "const": "inference"
+          }
+        }
+      },
+      "else": {
+        "required": [
+          "key",
+          "retrieved_via"
+        ],
+        "if": {
+          "properties": {
+            "contestable": {
+              "const": true
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "quote",
+            "quote_hash"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "evidence_type"
+        ],
+        "properties": {
+          "evidence_type": {
+            "enum": [
+              "analysis_output",
+              "inference"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "derived_from": false
+        }
       }
     }
   ]

@@ -77,6 +77,7 @@ async def checks(tmp: Path) -> None:
     assert report["gaps"] == {
         "missing_evidence": {"R-0002": ["justification"]},
         "claims_without_records": [],
+        "withdrawn_premises": {},
         "keys_missing_from_bibliography": {"missingKey": ["R-0002"]},
     }
     assert report["anchors"] == {"checked": 2, "not_found": ["R-0002"], "marker_only": []}

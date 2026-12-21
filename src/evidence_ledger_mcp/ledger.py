@@ -35,6 +35,8 @@ _FIX = "update_record, which copies it to every record of the claim"
 
 def evidence_fields(record: Record) -> tuple[str, ...]:
     kind = record.get("evidence_type", "reference")
+    if kind == "inference":
+        return ("justification",)
     location = {"analysis_output": "analysis", "source_code": "source_code"}.get(
         str(kind), "locator"
     )
@@ -237,14 +239,19 @@ def _temp_file(path: str, data: bytes) -> str:
 
 # Older schema versions whose valid ledgers are all valid under the bundled one; their headers
 # stay valid.
-SAME_RULES_VERSIONS = ("0.5.0", "0.5.1", "0.5.2")
+SAME_RULES_VERSIONS = ("0.5.0", "0.5.1", "0.5.2", "0.6.0")
 
 
 def current_header(header: dict[str, Any], records: list[Record]) -> dict[str, Any]:
-    """The header, moved to the bundled schema version if a record or the header itself holds a
-    field that the older version it names does not allow."""
-    if header.get("schema_version") in SAME_RULES_VERSIONS and (
-        "withheld" in header or any("private" in record for record in records)
+    """The header, moved to the bundled schema version if a record or the header itself holds
+    something that the older version it names does not allow."""
+    version = header.get("schema_version")
+    if version not in SAME_RULES_VERSIONS:
+        return header
+    # Inferences came with 0.7.0, `private` and `withheld` with 0.6.0.
+    if any(record.get("evidence_type") == "inference" for record in records) or (
+        version != "0.6.0"
+        and ("withheld" in header or any("private" in record for record in records))
     ):
         return {**header, "schema_version": schema_version()}
     return header
@@ -309,6 +316,29 @@ def create_ledger(
     return header
 
 
+def _premise_overlaps(record: Record, others: list[Record]) -> list[str]:
+    """Inferences whose justification repeats a premise's source text, with `record` as the
+    inference or as the premise. A withdrawn inference cannot be changed, so it is left out."""
+    found = []
+    for inference in (record, *others):
+        premises = inference.get("derived_from")
+        if (
+            inference.get("evidence_type") != "inference"
+            or "withdrawn" in inference
+            or not isinstance(premises, list)
+        ):
+            continue
+        for premise in others if inference is record else [record]:
+            if premise.get("id") in premises and leaks(
+                inference.get("justification"), windows(premise)
+            ):
+                found.append(
+                    f"justification of {inference.get('id')} repeats source text of its premise "
+                    f"{premise.get('id')}"
+                )
+    return found
+
+
 def _check(header: dict[str, Any], record: Record, others: list[Record]) -> None:
     """Raise ValueError if the record breaks the schema, repeats its source text outside the
     quote fields, or disagrees with another record of its claim."""
@@ -323,6 +353,7 @@ def _check(header: dict[str, Any], record: Record, others: list[Record]) -> None
         for field in ("description", "notes")
         if leaks(header.get(field), runs)
     ]
+    overlaps += _premise_overlaps(record, others)
     if overlaps:
         raise ValueError(
             "Source text outside the quote fields: "
@@ -701,8 +732,9 @@ def validate_ledger(path: str, related: list[str] | None = None) -> list[str]:
         ]
     if current_header(header, own_records) is not header:
         problems.append(
-            f"header: schema_version {header.get('schema_version')} does not allow `private` or "
-            f"`withheld`; set it to {schema_version()}"
+            f"header: schema_version {header.get('schema_version')} does not allow the "
+            "`private`, `withheld` or inference records in this file; set it to "
+            f"{schema_version()}"
         )
     return problems + dependency_problems(dependency_records)
 

@@ -726,6 +726,7 @@ def summarize_ledger(
     kept = [
         export.export_record(r, level) for r in records if include_withdrawn or "withdrawn" not in r
     ]
+    export.withhold_private(kept, records, level, set())
     if problems := export.publication_problems(header, kept, records, level):
         raise ValueError("Publication check failed: " + "; ".join(problems))
     text = (_render_markdown if format == "markdown" else render)(header, kept, level)

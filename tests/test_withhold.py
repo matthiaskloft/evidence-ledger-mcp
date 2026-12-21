@@ -13,7 +13,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from test_export import PROVENANCE, QUOTE, RECORD, WORK
 
-from evidence_ledger_mcp import export, ledger
+from evidence_ledger_mcp import embed, export, ledger, summary
 from evidence_ledger_mcp.schema import private_fields, schema_version
 
 ZOTERO = "zotero://select/library/items/ABCD1234"
@@ -115,6 +115,67 @@ def test_private_applies_at_public_levels_only(path: str) -> None:
     header, (marked, _) = run(path, "full")
     assert (marked["justification"], marked["zotero_link"]) == (RECORD["justification"], ZOTERO)
     assert "withheld" not in header
+
+
+def reports(path: str, level: str) -> list[str]:
+    """The HTML summary, the Markdown summary and the embedded copy of the ledger."""
+    folder = Path(path).parent
+    work = folder / "work.html"
+    work.write_text(f"<html><body><p>{RECORD['anchor']['exact']}</p></body></html>", "utf-8")
+    outs = [folder / f"{level}-{name}" for name in ("summary.html", "summary.md", "embed.html")]
+    summary.summarize_ledger(path, str(outs[0]), level)
+    summary.summarize_ledger(path, str(outs[1]), level, format="markdown")
+    embed.embed_ledger(path, str(work), str(outs[2]), level)
+    return [out.read_text("utf-8") for out in outs]
+
+
+@pytest.mark.parametrize("level", export.LEVELS)
+def test_summaries_and_embeds_apply_private(path: str, level: str) -> None:
+    # One plain word per field, so that no output format changes how it is written.
+    texts = {field: f"Secret{n}" for n, field in enumerate(private_fields())}
+    texts["zotero_link"] = ZOTERO
+    record = {
+        **RECORD,
+        **{f: t for f, t in texts.items() if "." not in f},
+        "importance": "critical",
+        "found_via": {"route": "memory", "source": texts["found_via.source"]},
+        "private": list(private_fields()),
+    }
+    person = {
+        "by_type": "human",
+        "by": texts["provenance.by"],
+        "manuscript_rev": texts["provenance.manuscript_rev"],
+    }
+    ledger.add_record(path, record, person)
+    for text in reports(path, level):
+        # Markdown escapes the link's punctuation, so look for its item key.
+        shown = {f for f, value in texts.items() if value.rpartition("/")[2] in text}
+        assert shown == (set(texts) if level == "full" else set())
+        assert text.count("withheld") == (0 if level == "full" else len(texts) - 1)
+
+
+@pytest.mark.parametrize("level", PUBLIC)
+def test_summaries_and_embeds_apply_a_withdrawn_records_marker(path: str, level: str) -> None:
+    first = ledger.add_record(path, {**FILLED, "private": ["importance_reason"]}, PERSON)
+    ledger.add_record(path, {**FILLED, "claim_id": first["claim_id"]}, PERSON)
+    ledger.withdraw_record(path, first["id"], "Invented reason")
+    assert not any("Main result" in text for text in reports(path, level))
+
+
+def test_summaries_and_embeds_refuse_an_invalid_marker(path: str) -> None:
+    ledger.add_record(path, FILLED, PERSON)
+    header, (record,) = ledger.read(path)
+    lines = [{"ledger": header}, {**record, "private": ["nonsense"]}]
+    Path(path).write_text("".join(json.dumps(x) + "\n" for x in lines), "utf-8")
+    work = Path(path).with_name("work.html")
+    work.write_text("<html><body></body></html>", "utf-8")
+    out = Path(path).with_name("out.html")
+    for level in PUBLIC:
+        with pytest.raises(ValueError, match="Invalid private marker"):
+            summary.summarize_ledger(path, str(out), level)
+        with pytest.raises(ValueError, match="Invalid private marker"):
+            embed.embed_ledger(path, str(work), str(out), level)
+    assert not out.exists()
 
 
 @pytest.mark.parametrize("withdrawn", [False, True])

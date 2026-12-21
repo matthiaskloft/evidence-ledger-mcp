@@ -237,6 +237,7 @@ ALL_STEPS = [
     "0.5.0→0.5.1",
     "0.5.1→0.5.2",
     "0.5.2→0.6.0",
+    "0.6.0→0.7.0",
 ]
 
 
@@ -289,7 +290,9 @@ def test_review_covers_invalid_records(tmp_path: Path) -> None:
     assert {p.split(":")[0] for p in result["problems"]} == {"R-0001", "R-0002"}
 
 
-@pytest.mark.parametrize(("version", "steps"), [("0.5.2", ["0.5.2→0.6.0"]), (schema_version(), [])])
+@pytest.mark.parametrize(
+    ("version", "steps"), [("0.5.2", ["0.5.2→0.6.0", "0.6.0→0.7.0"]), (schema_version(), [])]
+)
 def test_version_with_current_contrasts_needs_no_review(
     tmp_path: Path, version: str, steps: list[str]
 ) -> None:

@@ -66,7 +66,7 @@ def test_clean_ledger_has_empty_gaps(path: str) -> None:
     assert checks.check_ledger(path) == {
         "records": 1,
         "claims": 1,
-        "gaps": {"missing_evidence": {}, "claims_without_records": []},
+        "gaps": {"missing_evidence": {}, "claims_without_records": [], "withdrawn_premises": {}},
     }
 
 

@@ -2,6 +2,13 @@
 
 Schema releases are independent of MCP server releases and use `schema-vX.Y.Z` tags.
 
+## [0.7.0] - 2026-12-21
+
+- Add `evidence_type: inference` for claims that rest on the authors' own reasoning: conclusions drawn from recorded claims, and positions argued in the text. `justification` holds the reasoning.
+- Allow optional `derived_from` on inferences, listing the records used as premises.
+- An inference needs no `key`, `retrieved_via`, identifier, locator, `quote` or `quote_hash`. A contestable inference still needs `justification`. Requirements for all other types are unchanged.
+- Additive minor release: every valid v0.6.0 ledger stays valid; no migration needed. Update the schema identifier and title.
+
 ## [0.6.0] - 2026-12-12
 
 - Add optional record field `private`: a non-empty list of unique field names (`note`, `justification`, `importance_reason`, `contestable_reason`, `no_identifier_reason`, `zotero_link`, `provenance.by`, `provenance.manuscript_rev`, `found_via.source`) that public exports must withhold. A name whose field the record lacks has no effect.

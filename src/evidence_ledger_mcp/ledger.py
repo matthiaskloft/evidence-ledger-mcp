@@ -700,7 +700,7 @@ def validate_ledger(path: str, related: list[str] | None = None) -> list[str]:
     for other in _related_paths(path, related):
         rows = read(other)[1]
         dependency_records += rows
-        used = {r.get("id") for r in rows}
+        used = {str(r.get("id")) for r in rows}
         problems += [
             f"{label}: id also used in {other}" for label in sorted(seen_ids & used, key=str)
         ]

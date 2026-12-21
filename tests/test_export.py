@@ -401,3 +401,21 @@ def test_masked_export_with_inflated_max_words_is_invalid(path: str) -> None:
     problems = ledger.validate_ledger(str(out))
     assert any("masked quote exceeds its budget" in p for p in problems)
     assert any("max_words must be an integer from 1 to" in p for p in problems)
+
+
+@pytest.mark.parametrize("bad", [["R-0001"], {"a": 1}])
+@pytest.mark.parametrize("level", export.LEVELS)
+def test_hand_edited_id_does_not_crash(tmp_path: Path, bad: object, level: str) -> None:
+    path, other = str(tmp_path / "ledger.jsonl"), str(tmp_path / "other.jsonl")
+    ledger.create_ledger(path, WORK)
+    for claim in ("A claim.", "Another claim."):
+        ledger.add_record(path, {**RECORD, "claim": claim}, PROVENANCE)
+    ledger.withdraw_record(path, "R-0002", "Invented reason")
+    header, records = ledger.read(path)
+    lines = [{"ledger": header}, *({**r, "id": bad} for r in records)]
+    Path(path).write_text("".join(json.dumps(x) + "\n" for x in lines), "utf-8")
+
+    assert export.export_ledger(path, str(tmp_path / "out.jsonl"), level)["records"] == 1
+    assert any("is not of type 'string'" in p for p in ledger.validate_ledger(path))
+    ledger.create_ledger(other, WORK)
+    assert ledger.validate_ledger(other, related=[path]) == []

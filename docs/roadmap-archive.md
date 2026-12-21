@@ -70,3 +70,4 @@ Status: links to PDFs in a folder are implemented in `relink_html`, which writes
 - #71 Clear errors for fields where one of several alternatives is required. (track:usability)
 - #53 Markdown output for `summarize_ledger`. (track:exports)
 - #99 Support `evidence_type: inference` (schema v0.7.0); #101 builds on it. (track:checks)
+- #107 Apply `private` markers in summaries and embedded copies, as `export_ledger` does. (track:exports)

@@ -18,8 +18,6 @@ Also planned, no issue yet: matching sources in a Zotero library in `resolve_lin
 
 ## Exports and reports `track:exports`
 
-- #107 Apply `private` markers in summaries and embedded copies, as `export_ledger` does.
-
 Also planned, no issue yet: a `withhold` argument for `summarize_ledger` and `embed_ledger`, as in `export_ledger`; PDF/LaTeX output for `embed_ledger` (filters for Pandoc/Quarto or LaTeX, without bundling the toolchain), and links to Zotero items in `relink_html`.
 
 ## Human review `track:review`

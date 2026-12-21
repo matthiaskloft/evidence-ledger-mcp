@@ -27,8 +27,9 @@ mcp = FastMCP(
     "dependencies and must be acyclic. Source text goes only into the quote fields (`quote`, "
     "`quote_prefix`, `quote_suffix`, `quote_focus`). Write every other field (`justification`, "
     "`locator`, `note`, and the header's `description` and `notes`) in your own words, because "
-    "they are exported at every level unless withheld; a run of 24 or more letters and digits from a quote there "
-    "blocks masked and locator exports, and `add_record`, `update_record` and `update_records` "
+    "they are exported at every level unless withheld; a run of 24 or more letters and digits "
+    "from a quote there blocks masked and locator exports, and `add_record`, `update_record` and "
+    "`update_records` "
     "refuse it. "
     "When a tool fails or a result looks wrong (a valid record "
     "rejected, an export that fails its own validation, a check that blocks an export without "
@@ -126,8 +127,9 @@ def add_record(
     and digits of its own quote in another field is refused, naming the field. Optional `private`
     lists fields of this record to withhold from masked and locator exports (the names
     `export_ledger` takes in `withhold`, except the header's); summaries and embedded copies still
-    show them. A project with several ledgers keeps ids unique across them: pass the other ledgers' paths as `related`
-    every time: the new `id` and `claim_id` are numbered past those of all of them. The claim-level
+    show them. A project with several ledgers keeps ids unique across them: pass the other
+        ledgers' paths as `related` every time: the new `id` and `claim_id` are numbered past those
+    of all of them. The claim-level
     fields `claim`, `importance`, `claim_type`, `contestable`, `contestable_reason` and
     `importance_reason` must agree with the records of the same claim in them; change them with
     `update_record`, which copies the change to every record of the claim."""
@@ -142,8 +144,10 @@ def update_record(
     value removes a field. `id`, `withdrawn`, `quote_hash` and `provenance` cannot be changed,
     and a withdrawn record cannot be edited. A new `quote` gets a new `quote_hash`; a removed one
     drops it. `private` replaces the whole marker, and null removes it. The record's
-    `provenance` is not touched: it records the original assessment (who, which model, which manuscript revision, when), not later edits. A change to `claim` or
-    `importance`, `claim_type`, `contestable`, `contestable_reason` or `importance_reason` is
+        `provenance` is not touched: it records the original assessment (who, which model, which
+    manuscript
+        revision, when), not later edits. A change to `claim` or `importance`, `claim_type`,
+    `contestable`, `contestable_reason` or `importance_reason` is
     copied to every record with the same `claim_id` (a null removes the field from all of them;
     set `contestable_reason` together with `contestable: false`, and note that `contestable:
     true` needs a quote on every record); a claim may span related
@@ -263,7 +267,8 @@ def summarize_ledger(
     and an H3 per record, and has no contents list or data block, so `relink_html` does not read
     it; the result carries no text. Levels and the publication check work as in `export_ledger`,
     and `out` is never overwritten. A `full` summary holds whole quotes: keep it private.
-    `private` markers are not applied: those fields stay readable at every level. For a PDF, print the HTML from a browser; its print style shows link targets and avoids splitting
+    `private` markers are not applied: those fields stay readable at every level. For a PDF,
+    print the HTML from a browser; its print style shows link targets and avoids splitting
     records where possible."""
     return summary.summarize_ledger(path, out, level, include_withdrawn, format)
 

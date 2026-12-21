@@ -2,6 +2,12 @@
 
 Schema releases are independent of MCP server releases and use `schema-vX.Y.Z` tags.
 
+## [0.6.0] - 2026-12-12
+
+- Add optional record field `private`: a non-empty list of unique field names (`note`, `justification`, `importance_reason`, `contestable_reason`, `no_identifier_reason`, `zotero_link`, `provenance.by`, `provenance.manuscript_rev`, `found_via.source`) that public exports must withhold. A name whose field the record lacks has no effect.
+- Add optional header field `withheld`, written only by exports and requiring `level`: a non-empty list of unique field names from the same set plus `notes` and `description`, naming every field replaced by the text `withheld` or removed in the file. A value is a placeholder only when it is exactly `withheld` and its field is listed there.
+- Additive minor release: every valid v0.5.2 ledger stays valid; no migration needed. Update the schema identifier and title. evidence-ledger-mcp#89 adopts these fields.
+
 ## [0.5.2] - 2026-11-23
 
 - Define each `relation` value in the checking guide, its review prompt template and, by link, the field reference. A passage that only qualifies a claim, without conflicting with it, is now `partially_supports`; `contrasts` covers only passages that conflict with the claim.

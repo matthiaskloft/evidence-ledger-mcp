@@ -236,6 +236,7 @@ ALL_STEPS = [
     "0.4.0→0.5.0",
     "0.5.0→0.5.1",
     "0.5.1→0.5.2",
+    "0.5.2→0.6.0",
 ]
 
 
@@ -260,7 +261,7 @@ def test_contrasts_records_are_listed_for_review(tmp_path: Path, version: str | 
     assert "partially_supports" in result["review"][0]
     assert result["review"][1].endswith("(withdrawn)")
     assert result["problems"] == []
-    assert ledger.read(target)[0]["schema_version"] == "0.5.2"
+    assert ledger.read(target)[0]["schema_version"] == schema_version()
     assert ledger.read(target)[1] == records
 
 
@@ -288,14 +289,17 @@ def test_review_covers_invalid_records(tmp_path: Path) -> None:
     assert {p.split(":")[0] for p in result["problems"]} == {"R-0001", "R-0002"}
 
 
-def test_current_version_needs_no_review(tmp_path: Path) -> None:
-    header = {**HEADER, "schema_version": "0.5.2"}
+@pytest.mark.parametrize(("version", "steps"), [("0.5.2", ["0.5.2→0.6.0"]), (schema_version(), [])])
+def test_version_with_current_contrasts_needs_no_review(
+    tmp_path: Path, version: str, steps: list[str]
+) -> None:
+    header = {**HEADER, "schema_version": version}
     records = [record(1, 1, relation="contrasts")]
     source = write_json(tmp_path / "cur.json", {"ledger": header, "records": records})
 
     result = import_ledger(source, str(tmp_path / "out.jsonl"))
 
-    assert result["steps"] == []
+    assert result["steps"] == steps
     assert result["review"] == []
 
 

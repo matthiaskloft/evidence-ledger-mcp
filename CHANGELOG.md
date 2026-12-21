@@ -16,6 +16,10 @@ Changes to the MCP server package `evidence-ledger-mcp`. Schema changes are rele
 
 ### Added
 
+- `export_ledger` can withhold fields other than quotes, such as notes, justifications and names: `withhold` lists fields to withhold in every record at any level, and a record's new `private` field lists its own fields to withhold at `masked` and `locator`. Withheld text becomes `withheld`, `zotero_link` is removed, and the export header's `withheld` lists the fields affected. `summarize_ledger` and `embed_ledger` do not withhold anything yet (#89).
+
+- Adopt schema v0.6.0, which adds `private` and `withheld`. Ledgers with a v0.5.0, v0.5.1 or v0.5.2 header stay valid; adding a `private` marker moves the header to 0.6.0. `import_ledger` has the step 0.5.2→0.6.0 (#89).
+
 - `summarize_ledger` has a `format` argument, `html` (default) or `markdown`, and its result a `format` field. The Markdown file has the HTML summary's structure and information (no contents list or data block), shows every ledger value literally and links only `http(s)` URLs and DOIs; the HTML summary is unchanged (#87).
 
 ## [0.6.1] - 2026-11-24

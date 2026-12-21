@@ -106,7 +106,7 @@ def test_related_dependencies(path: str, tmp_path: Path) -> None:
     assert ledger.validate_ledger(path, related=[other]) == []
 
 
-@pytest.mark.parametrize("version", ["0.4.0", "0.5.0", "0.5.1"])
+@pytest.mark.parametrize("version", ["0.4.0", "0.5.0", "0.5.1", "0.5.2"])
 def test_import_recent_versions(tmp_path: Path, version: str) -> None:
     record = {
         **RECORD,
@@ -131,8 +131,8 @@ def test_import_recent_versions(tmp_path: Path, version: str) -> None:
     assert "evidence_kind" not in records[0]
 
 
-@pytest.mark.parametrize("version", ["0.5.0", "0.5.1", "0.5.2"])
-def test_patch_version_remains_valid(path: str, version: str) -> None:
+@pytest.mark.parametrize("version", ["0.5.0", "0.5.1", "0.5.2", "0.6.0"])
+def test_older_version_with_the_same_rules_remains_valid(path: str, version: str) -> None:
     header, _ = ledger.read(path)
     header["schema_version"] = version
     Path(path).write_text(json.dumps({"ledger": header}) + "\n", encoding="utf-8")

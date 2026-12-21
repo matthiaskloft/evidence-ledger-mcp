@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/matthiaskloft/evidence-ledger-schema",
-  "version": "0.5.2",
-  "tag": "schema-v0.5.2",
-  "revision": "227704b7eae99302463066aa44b4042b59fc73b6",
+  "version": "0.6.0",
+  "tag": "schema-v0.6.0",
+  "revision": "15c0b1053ec14830fdcb1d1c9d02a012b5703857",
   "files": {
-    "evidence-ledger.schema.json": "d6d17053c50da8e0416feed8aed19d200a4175013bf37e9302a8756fbeca263c",
+    "evidence-ledger.schema.json": "3a2117855c644e0b939fb22ab7ac30169e85fb82952c61a6b9337acbebb88661",
     "LICENSE": "57fa381043db0d9960f3851590f3705063de0fd629d3e55db70b70267a79c41f",
-    "CHANGELOG.md": "a2981f2a981c68e7462fcb5d6bd59f7c02b68a47b20724c3825868bf78e79364"
+    "CHANGELOG.md": "a897133d3752d0a8b6db0353e725151f24bed327be32c8e2fd66097a65cf8af9"
   }
 }

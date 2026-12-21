@@ -235,6 +235,21 @@ def _temp_file(path: str, data: bytes) -> str:
     return tmp
 
 
+# Older schema versions whose valid ledgers are all valid under the bundled one; their headers
+# stay valid.
+SAME_RULES_VERSIONS = ("0.5.0", "0.5.1", "0.5.2")
+
+
+def current_header(header: dict[str, Any], records: list[Record]) -> dict[str, Any]:
+    """The header, moved to the bundled schema version if a record or the header itself holds a
+    field that the older version it names does not allow."""
+    if header.get("schema_version") in SAME_RULES_VERSIONS and (
+        "withheld" in header or any("private" in record for record in records)
+    ):
+        return {**header, "schema_version": schema_version()}
+    return header
+
+
 def _rewrite_all(files: list[tuple[str, dict[str, Any], list[Record]]]) -> None:
     """Replace several ledgers, in the order given: all of them or, as far as practical, none.
 
@@ -247,6 +262,7 @@ def _rewrite_all(files: list[tuple[str, dict[str, Any], list[Record]]]) -> None:
     replaced: list[str] = []
     try:
         for path, header, records in files:
+            header = current_header(header, records)
             text = "".join(_dumps(obj) + "\n" for obj in [{"ledger": header}, *records])
             temps.append((path, _temp_file(path, text.encode("utf-8"))))
         for path, tmp in temps:
@@ -375,7 +391,10 @@ def add_record(
         raise ValueError("'quote_hash' without 'quote' cannot be checked")
     new["provenance"] = {**provenance, "date": date.today().isoformat()}
     _check(header, new, taken)
-    _append(path, new)
+    if current_header(header, [*existing, new]) is header:
+        _append(path, new)
+    else:
+        _rewrite(path, header, [*existing, new])
     return new
 
 
@@ -549,10 +568,6 @@ def find_records(
     return found
 
 
-# Older schema versions with the validation rules of the bundled one; their headers stay valid.
-SAME_RULES_VERSIONS = ("0.5.0", "0.5.1")
-
-
 def validate_ledger(path: str, related: list[str] | None = None) -> list[str]:
     """Return all problems found in the ledger, empty if it is valid. With `related` ledgers,
     also report ids this ledger shares with them and claims whose records here and there
@@ -652,6 +667,7 @@ def validate_ledger(path: str, related: list[str] | None = None) -> list[str]:
     own_named = {f: {k: len(v) for k, v in named[f].items()} for f in _NAMED_FIELDS}
     own_claims = {k: len(v) for k, v in claims.items()}
     own_importance = {k: len(v) for k, v in importance.items()}
+    own_records = list(dependency_records)
     shared: set[str] = set()
     for other in _related_paths(path, related):
         rows = read(other)[1]
@@ -683,6 +699,11 @@ def validate_ledger(path: str, related: list[str] | None = None) -> list[str]:
             for field in _NAMED_FIELDS
             if len(named[field].get(claim, ())) > max(1, own_named[field].get(claim, 0))
         ]
+    if current_header(header, own_records) is not header:
+        problems.append(
+            f"header: schema_version {header.get('schema_version')} does not allow `private` or "
+            f"`withheld`; set it to {schema_version()}"
+        )
     return problems + dependency_problems(dependency_records)
 
 

@@ -11,12 +11,16 @@ from typing import Any
 from evidence_ledger_mcp import ledger
 from evidence_ledger_mcp.ledger import Record
 from evidence_ledger_mcp.schema import MAX_EXCERPT_WORDS as MAX_EXCERPT_WORDS
-from evidence_ledger_mcp.schema import focus_span
+from evidence_ledger_mcp.schema import focus_span, private_errors, private_fields
 
 LEVELS = ("full", "masked", "locator")
 FORMATS = ("json", "jsonl")
 SOURCE_FIELDS = ledger.SOURCE_FIELDS
 WORK_FIELDS = ledger.WORK_FIELDS
+HEADER_PRIVATE_FIELDS = ("notes", "description")
+PLACEHOLDER = "withheld"
+# The schema's pattern for this field rules out a placeholder, and the field is optional.
+REMOVED_FIELDS = ("zotero_link",)
 
 
 def mask_quote(quote: str, max_words: int | None = None, focus: str | None = None) -> str:
@@ -70,6 +74,60 @@ def export_record(record: Record, level: str, max_words: int | None = None) -> R
         for field in SOURCE_FIELDS:
             out.pop(field, None)
     return out
+
+
+def _withhold(item: dict[str, Any], fields: set[str]) -> set[str]:
+    """Replace or remove the named fields in place; returns those the item had."""
+    done = set()
+    for field in fields:
+        parent, _, name = field.rpartition(".")
+        target = item.get(parent, {}) if parent else item
+        if not isinstance(target, dict):
+            raise ValueError(
+                f"{item.get('id')}: cannot withhold {field}: {parent} is not an object"
+            )
+        if name not in target:
+            continue
+        if field in REMOVED_FIELDS:
+            del target[name]
+        else:
+            target[name] = PLACEHOLDER
+        done.add(field)
+    return done
+
+
+def withhold_fields(
+    header: dict[str, Any],
+    exported: list[Record],
+    originals: list[Record],
+    level: str,
+    withhold: list[str],
+) -> dict[str, Any]:
+    """Withhold the `withhold` fields everywhere and, at `masked` and `locator`, each record's
+    `private` fields. Changes the exported records in place and returns the new header, which
+    lists what was withheld, including by an earlier export this one starts from."""
+    shared: dict[str, set[str]] = {}
+    if level != "full":
+        if problems := [f"{r.get('id')}: {e}" for r in originals for e in private_errors(r)]:
+            raise ValueError("Invalid private marker: " + "; ".join(problems))
+        for record in originals:
+            # Every record of a claim repeats its claim-level fields, so one marker covers all.
+            shared.setdefault(str(record.get("claim_id")), set()).update(
+                set(record.get("private", [])) & set(ledger.CLAIM_FIELDS)
+            )
+    order = (*private_fields(), *HEADER_PRIVATE_FIELDS)
+    earlier = header.get("withheld", [])
+    if not isinstance(earlier, list) or any(name not in order for name in earlier):
+        raise ValueError(f"header: withheld must be a list of names from {', '.join(order)}")
+    header = {name: value for name, value in header.items() if name != "withheld"}
+    done = set(earlier) | _withhold(header, set(withhold) & set(HEADER_PRIVATE_FIELDS))
+    everywhere = set(withhold) - set(HEADER_PRIVATE_FIELDS)
+    for record in exported:
+        own = set(record.get("private", [])) if level != "full" else set()
+        done |= _withhold(record, everywhere | own | shared.get(str(record.get("claim_id")), set()))
+    if done:
+        header["withheld"] = [field for field in order if field in done]
+    return ledger.current_header(header, exported)
 
 
 def export_level_problems(record: Record, level: str, max_words: object = None) -> list[str]:
@@ -148,8 +206,10 @@ def export_ledger(
     format: str = "jsonl",
     include_withdrawn: bool = False,
     max_words: int | None = None,
+    withhold: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Write the ledger to a new file at the level; refuses if the export leaks source text."""
+    """Write the ledger to a new file at the level, without the fields to withhold; refuses if
+    the export leaks source text."""
     if level not in LEVELS:
         raise ValueError(f"level must be one of {', '.join(LEVELS)}")
     if format not in FORMATS:
@@ -159,6 +219,12 @@ def export_ledger(
             raise ValueError("max_words is only allowed with level='masked'")
         if type(max_words) is not int or not 1 <= max_words <= MAX_EXCERPT_WORDS:
             raise ValueError(f"max_words must be an integer from 1 to {MAX_EXCERPT_WORDS}")
+    allowed = (*private_fields(), *HEADER_PRIVATE_FIELDS)
+    if unknown := [field for field in withhold or [] if field not in allowed]:
+        raise ValueError(
+            f"withhold: unknown field {', '.join(map(repr, unknown))}; "
+            f"allowed fields: {', '.join(allowed)}"
+        )
     if Path(out).resolve() == Path(path).resolve():
         raise ValueError("out must differ from the ledger file")
     header, records = ledger.read(path)
@@ -177,6 +243,7 @@ def export_ledger(
             raise ValueError(
                 f"{record.get('id')}: export omits a dependency; use include_withdrawn=True"
             )
+    header = withhold_fields(header, kept, records, level, withhold or [])
     if problems := publication_problems(header, kept, records, level, max_words):
         raise ValueError("Publication check failed: " + "; ".join(problems))
     with open(out, "x", encoding="utf-8", newline="\n") as handle:

@@ -19,7 +19,7 @@ Also planned, no issue yet: matching sources in a Zotero library in `resolve_lin
 
 ## Exports and reports `track:exports`
 
-Also planned, no issue yet: PDF/LaTeX output for `embed_ledger` (filters for Pandoc/Quarto or LaTeX, without bundling the toolchain), and links to Zotero items in `relink_html`.
+Also planned, no issue yet: withholding private fields in `summarize_ledger` and `embed_ledger`, as `export_ledger` does; PDF/LaTeX output for `embed_ledger` (filters for Pandoc/Quarto or LaTeX, without bundling the toolchain), and links to Zotero items in `relink_html`.
 
 ## Human review `track:review`
 
@@ -45,6 +45,5 @@ Also planned, no issue yet: PDF/LaTeX output for `embed_ledger` (filters for Pan
 - An HTML editor: click a record, edit its fields in a side panel, save it back into the ledger, with the edit recorded as a human one.
 - A review log of who checked which record, and when.
 - Several agents writing to the same ledger at the same time.
-- Reconsider whether the free-text `note` and `notes` fields should appear in public exports; currently they are retained and checked for copied source text.
 
 Ideas and requests are welcome as [issues](https://github.com/matthiaskloft/evidence-ledger-mcp/issues).

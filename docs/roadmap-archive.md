@@ -69,3 +69,4 @@ Status: links to PDFs in a folder are implemented in `relink_html`, which writes
 - #52 A public export level that also drops justification, notes and person names. (track:exports, not planned)
 - #71 Clear errors for fields where one of several alternatives is required. (track:usability)
 - #53 Markdown output for `summarize_ledger`. (track:exports)
+- #99 Support `evidence_type: inference` (schema v0.7.0); #101 builds on it. (track:checks)

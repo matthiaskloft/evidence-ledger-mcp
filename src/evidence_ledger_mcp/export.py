@@ -164,11 +164,12 @@ def publication_problems(
     sources = [(str(r.get("id")), ledger.windows(r)) for r in originals]
     problems = []
     if level == "masked":
-        by_id = {r.get("id"): r for r in originals}
+        # A hand-edited id may be of any type.
+        by_id = {str(r.get("id")): r for r in originals}
         for record in exported:
             if "quote" not in record:
                 continue
-            original = by_id.get(record.get("id"), {}).get("quote")
+            original = by_id.get(str(record.get("id")), {}).get("quote")
             masked = record["quote"]
             if not isinstance(original, str) or not isinstance(masked, str):
                 problems.append(f"{record.get('id')}: invalid masked quote")
@@ -234,7 +235,7 @@ def export_ledger(
         for r in records
         if include_withdrawn or "withdrawn" not in r
     ]
-    omitted = {r.get("id") for r in records if "withdrawn" in r and not include_withdrawn}
+    omitted = {str(r.get("id")) for r in records if "withdrawn" in r and not include_withdrawn}
     for record in kept:
         dependencies = record.get("derived_from", [])
         if isinstance(dependencies, list) and any(
